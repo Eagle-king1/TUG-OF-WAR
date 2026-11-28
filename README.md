@@ -57,6 +57,8 @@ The GitHub Actions build reads these repository **Actions secrets**:
 
 In Firebase Console, enable Anonymous Authentication and authorize the deployed site's domain. The production build intentionally fails in CI if required Firebase configuration is missing or incomplete.
 
+`VITE_FIREBASE_DATABASE_URL` must be the full HTTPS database-instance URL copied from Firebase Realtime Database, such as `https://<instance>.firebaseio.com` or `https://<instance>.<region>.firebasedatabase.app`. The bare `https://firebasedatabase.app` domain is not a database URL; the build now rejects it.
+
 ## Hosting and release status
 
 The GitHub Actions workflow in `.github/workflows/deploy-pages.yml` runs local browser tests, emulator-backed multiplayer and rules tests, dependency audit, and a production build before deploying `dist/` to GitHub Pages when changes are pushed to `main`.

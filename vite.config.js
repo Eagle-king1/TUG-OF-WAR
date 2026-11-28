@@ -21,6 +21,20 @@ if (!firebaseEmulatorTest && firebaseConfigProvided && missingFirebaseKeys.lengt
   throw new Error(`Incomplete Firebase build configuration. Missing: ${missingFirebaseKeys.join(', ')}`);
 }
 
+if (!firebaseEmulatorTest && firebaseConfigProvided) {
+  let databaseUrl;
+  try {
+    databaseUrl = new URL(process.env.VITE_FIREBASE_DATABASE_URL);
+  } catch {
+    throw new Error('VITE_FIREBASE_DATABASE_URL must be a Firebase Realtime Database instance URL.');
+  }
+  const validDatabaseHost = databaseUrl.hostname.endsWith('.firebaseio.com')
+    || databaseUrl.hostname.endsWith('.firebasedatabase.app');
+  if (databaseUrl.protocol !== 'https:' || !validDatabaseHost) {
+    throw new Error('VITE_FIREBASE_DATABASE_URL must be the full HTTPS URL of a Firebase Realtime Database instance.');
+  }
+}
+
 const firebaseConfig = firebaseEmulatorTest
   ? {
       apiKey: 'demo-api-key',
