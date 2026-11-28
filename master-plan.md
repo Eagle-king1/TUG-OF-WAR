@@ -218,9 +218,10 @@ The Firebase web API key and app identifiers are public client configuration aft
 - Sprint 2 (guest identity/profile) is implemented using Firebase Anonymous Auth and private profile rules.
 - Sprint 3 (private room/lobby) is implemented with 12-character invite codes, fixed blue/red seats, readiness, invite links, and host start.
 - Sprint 4 (casual synchronized match) is implemented with host coordination, player-scoped answer actions, host-only state publication, private host recovery data, and refresh recovery.
-- `npm run test:online` has passed locally for the two-browser flow and database authorization tests. The full local test/build/audit checks and CI workflow run must still pass before release.
+- Local verification passed: 6 browser tests, the two-browser emulator flow, 3 database authorization tests, production build, and dependency audit (0 vulnerabilities).
 - GitHub Actions now runs local browser tests, emulator-backed multiplayer/rules tests, dependency audit, and the production build before deployment.
-- The previous public deployment is static/local-only. No V1 source or reviewed database rules have been deployed yet.
-- V1 deployment remains gated on Pages being enabled, required Firebase Actions secrets being present, production database rules being applied, a successful Pages workflow, and a two-device live smoke test.
+- V1 frontend source is deployed to GitHub Pages by successful workflow run `46156128162`; the live HTML and injected Firebase client configuration were smoke-checked.
+- The production Realtime Database rules have not yet been applied, and a two-device live match has not yet been verified.
+- The remaining V1 release gate is applying the reviewed database rules and completing a two-device smoke test. Pages, Firebase Auth, the database, and required Actions configuration are confirmed ready by the owner.
 - Sprint 5 is partial: host refresh/reconnect is implemented; rematches and match history are not.
-- Sprint 6 remains open for release hardening and live verification. V2 multi-member teams remain deferred until V1 is deployed and verified.
+- Sprint 6 remains open for live verification. V2 multi-member teams remain deferred until V1's online match flow is verified.
