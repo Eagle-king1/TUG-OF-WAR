@@ -1,0 +1,55 @@
+import { resolve } from 'node:path';
+import { defineConfig } from 'vite';
+
+const requiredFirebaseKeys = [
+  'FIREBASE_API_KEY',
+  'FIREBASE_AUTH_DOMAIN',
+  'FIREBASE_DATABASE_URL',
+  'FIREBASE_PROJECT_ID',
+  'FIREBASE_APP_ID',
+  'FIREBASE_MESSAGING_SENDER_ID'
+];
+const missingFirebaseKeys = requiredFirebaseKeys.filter(key => !process.env[key]);
+const firebaseConfigProvided = missingFirebaseKeys.length !== requiredFirebaseKeys.length;
+
+if (firebaseConfigProvided && missingFirebaseKeys.length > 0) {
+  throw new Error(`Incomplete Firebase build configuration. Missing: ${missingFirebaseKeys.join(', ')}`);
+}
+
+const firebaseConfig = firebaseConfigProvided
+  ? {
+      apiKey: process.env.FIREBASE_API_KEY,
+      authDomain: process.env.FIREBASE_AUTH_DOMAIN,
+      databaseURL: process.env.FIREBASE_DATABASE_URL,
+      projectId: process.env.FIREBASE_PROJECT_ID,
+      appId: process.env.FIREBASE_APP_ID,
+      messagingSenderId: process.env.FIREBASE_MESSAGING_SENDER_ID,
+      ...(process.env.FIREBASE_STORAGE_BUCKET
+        ? { storageBucket: process.env.FIREBASE_STORAGE_BUCKET }
+        : {})
+    }
+  : null;
+
+const serializedFirebaseConfig = JSON.stringify(firebaseConfig).replaceAll('<', '\\u003c');
+
+export default defineConfig({
+  plugins: [
+    {
+      name: 'inject-firebase-client-config',
+      transformIndexHtml(html) {
+        return html.replace(
+          '<!-- FIREBASE_CONFIG -->',
+          `<script>window.__TUG_OF_WAR_FIREBASE_CONFIG__ = ${serializedFirebaseConfig};</script>`
+        );
+      }
+    }
+  ],
+  build: {
+    rollupOptions: {
+      input: {
+        main: resolve(__dirname, 'index.html'),
+        game: resolve(__dirname, 'ai_studio_code.html')
+      }
+    }
+  }
+});

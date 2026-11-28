@@ -1,0 +1,15 @@
+{
+  "name": "tug-of-war",
+  "private": true,
+  "scripts": {
+    "dev": "vite --host 0.0.0.0 --strictPort",
+    "build": "vite build",
+    "preview": "vite preview --host 0.0.0.0 --strictPort",
+    "test": "playwright test",
+    "start": "vite --host 0.0.0.0 --strictPort"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.65.1",
+    "vite": "^6.4.1"
+  }
+}
