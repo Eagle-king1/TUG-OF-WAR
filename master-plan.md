@@ -2,19 +2,19 @@
 
 ## Outcome
 
-Turn the existing two-team math game into a deployable, account-based, two-player online game while preserving the current local game. The first release is private-room multiplayer; public matchmaking, rankings, and classroom administration are later follow-on work.
+Turn the existing two-team math game into a deployed, two-player online game while preserving local play. The chosen first identity flow is Firebase Anonymous Auth, so identity persists in the same browser but is not recoverable across devices. Email/Google account linking, public matchmaking, rankings, and classroom administration are later follow-on work unless the owner changes scope.
 
 ## Working assumptions
 
 - **Backend:** Firebase Authentication and Realtime Database on the user's existing project.
 - **Web hosting:** GitHub Pages for the static app (free); the repository owner must enable Pages with GitHub Actions as the source.
 - **Initial match model:** One authenticated player per browser/device, two players per private room, one player on each team.
-- **Local game:** Keep local play usable if multiplayer configuration is unavailable or the player chooses guest/local mode.
+- **Local game:** Keep local play usable if Firebase configuration is unavailable or the player chooses local mode.
 - **No production secrets in the repository:** Firebase web configuration comes from GitHub Actions secrets at build time; Firebase service-account credentials stay server-side and are never exposed to the client.
 - **Firebase web config:** Inject the web app configuration at build time from GitHub Actions secrets; never hard-code project values. Values embedded in a public browser bundle are discoverable and are not privileged secrets. Firebase Auth and Realtime Database rules—not secrecy of the web API key—must protect the project.
 - **Sprint size:** Approximately one focused week per sprint. Calendar dates depend on access to Firebase and GitHub Pages settings.
 
-## Sprint 1 — Frontend foundation (in progress)
+## Sprint 1 — Frontend foundation (complete)
 
 **Goal:** Make the existing app a reliable, buildable web entry point without changing the gameplay contract.
 
@@ -24,36 +24,39 @@ Turn the existing two-team math game into a deployable, account-based, two-playe
 - Development, production build, and production preview commands work.
 - The legacy `ai_studio_code.html` URL remains usable.
 - Existing local game behavior and responsive layout remain intact.
+- GitHub Actions audits dependencies, runs Chromium browser tests, injects Firebase web config, builds, and deploys to Pages.
 
 **Exit checks**
 
 - `npm run dev` serves the game at `/`.
 - `npm run build` succeeds.
 - `npm run preview` serves the built app at `/`.
-- The existing game script passes a JavaScript syntax check.
+- `npm test` covers all arithmetic operators, correct/wrong/empty/cleared input, scores, streak/power, knockout, rematch/restart/setup, timed tie/win, sound, and phone-width layout.
+- The production preview and the public Pages URL render the game.
 
 ## Sprint 2 — Accounts and profiles
 
-**Goal:** Add optional user accounts without blocking local/guest play.
+**Goal:** Add optional anonymous identity without blocking local play.
 
 **Deliverables**
 
 - Firebase project configuration and environment-variable example/documentation.
-- Sign-up, sign-in, sign-out, session restoration, and explicit auth/network error states.
+- Anonymous sign-in, sign-out, session restoration, and explicit auth/network error states.
 - Basic profile with a validated display name.
 - Realtime Database data model and restrictive rules for profile access.
 
 **Exit checks**
 
-- A new account can register, sign in, refresh, and sign out.
+- An anonymous user can sign in, refresh, and sign out.
+- Same-browser session identity persists; the UI explains that anonymous accounts cannot be recovered on another device.
 - A user can only read or edit their own private profile data.
 - Missing backend configuration produces a helpful local-play fallback, not a broken app.
 
-**Dependency / input needed:** Firebase web app configuration and enabled Firebase Authentication provider from the project owner. Do not request or store a service-account private key in the browser.
+**Dependency / input needed:** Owner has confirmed Anonymous Auth and authorized the Pages host. The owner must make all six required `VITE_FIREBASE_*` repository secrets available to Actions; the current live-site config probe found the previous build had none.
 
 ## Sprint 3 — Private rooms and lobby
 
-**Goal:** Let two signed-in players find each other and agree on a match.
+**Goal:** Let two authenticated anonymous players find each other and agree on a match.
 
 **Deliverables**
 
@@ -70,21 +73,22 @@ Turn the existing two-team math game into a deployable, account-based, two-playe
 
 ## Sprint 4 — Server-authoritative realtime match
 
-**Goal:** Make online rounds consistent and resistant to client-side score tampering.
+**Goal:** Synchronize casual online rounds within Firebase Spark's no-billing constraint.
 
 **Deliverables**
 
-- Server-controlled question selection, accepted answers, attempts, streaks, scores, rope state, timer, and winner.
-- A narrow, validated action API for player submissions and readiness.
-- Realtime publication of the official state to the two authorized players.
-- Idempotency/rate limits for answer submissions and safe handling of stale requests.
+- Restrictive Realtime Database rules so participants can only submit their own answer actions and cannot directly rewrite another player's profile or room membership.
+- A host-client coordinator that shares questions and match state to both authorized players.
+- Realtime publication of state snapshots with versions and reconnect recovery.
+- Idempotency, throttling, and stale-action checks as far as Spark rules and client coordination permit.
+- Clear product disclosure that a room host controls the shared game state and can cheat; do not describe Spark-only matches as server-authoritative or competition-grade.
 
 **Exit checks**
 
 - Two devices see identical questions and match state.
-- Altering browser state or submitting fabricated score changes cannot award points.
-- Simultaneous answers are processed deterministically.
-- Match completion and ties are decided by server state.
+- Non-host participants cannot rewrite room ownership or another player's inputs.
+- Duplicate/stale actions do not silently apply twice in tested normal-client flows.
+- Limitations of the host-coordinated model are documented; production competitive play remains blocked until trusted server compute is approved.
 
 ## Sprint 5 — Reconnection, rematches, and history
 
@@ -170,9 +174,8 @@ This billing/anti-cheat choice is a launch blocker for competitive online matche
 
 The build workflow reads these repository Actions secrets and passes them to Vite; no Firebase values are committed in source:
 
-- Required for Firebase Auth + Realtime Database: `FIREBASE_API_KEY`, `FIREBASE_AUTH_DOMAIN`, `FIREBASE_DATABASE_URL`, `FIREBASE_PROJECT_ID`, `FIREBASE_APP_ID`.
-- Also expected from the standard Firebase web app config: `FIREBASE_MESSAGING_SENDER_ID`.
-- Optional unless Firebase Storage is added: `FIREBASE_STORAGE_BUCKET`.
+- Required for Firebase Auth + Realtime Database: `VITE_FIREBASE_API_KEY`, `VITE_FIREBASE_AUTH_DOMAIN`, `VITE_FIREBASE_DATABASE_URL`, `VITE_FIREBASE_PROJECT_ID`, `VITE_FIREBASE_APP_ID`, and `VITE_FIREBASE_MESSAGING_SENDER_ID`.
+- Optional unless Firebase Storage is added: `VITE_FIREBASE_STORAGE_BUCKET`.
 
 The Firebase web API key and app identifiers are public client configuration after build. Apply Firebase API-key restrictions where appropriate, authorize the deployed domain, and rely on Auth and database rules for data security. Do not create a `FIREBASE_SERVICE_ACCOUNT` or database-secret client variable.
 
@@ -190,7 +193,8 @@ The Firebase web API key and app identifiers are public client configuration aft
 ## Execution status
 
 - Sprint 1 is active: Vite dev/build/preview scripts and a multi-page production build are in place. Next, make the app itself the root entry and keep the previous URL as a compatibility alias.
-- Backend choice updated to the owner's Firebase Auth + Realtime Database project.
+- Backend choice updated to the owner's Firebase Anonymous Auth + Realtime Database project on Spark; this is a casual-play target, not a cheat-resistant competitive service.
 - Static build, Chromium feature tests, Firebase config injection, and GitHub Pages workflow are prepared. Repository Pages settings must be enabled by the owner; Actions access here cannot update those settings.
-- Sprint 2 depends on Firebase web config being added as the named repository secrets and on the chosen Auth provider being enabled.
+- The owner has enabled Anonymous Authentication and added `eagle-king1.github.io` to Firebase Auth authorized domains.
+- Sprint 2 depends on the named `VITE_FIREBASE_*` repository secrets being available to the build. A live-site check showed the previous deployment did not receive any Firebase config; the workflow now uses the owner's exact secret names and fails in CI if required values are missing.
 - Sprint 4 must not claim anti-cheat/server authority on Spark without emulator-proven RTDB rules; Cloud Functions require Blaze billing.

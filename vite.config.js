@@ -2,15 +2,19 @@ import { resolve } from 'node:path';
 import { defineConfig } from 'vite';
 
 const requiredFirebaseKeys = [
-  'FIREBASE_API_KEY',
-  'FIREBASE_AUTH_DOMAIN',
-  'FIREBASE_DATABASE_URL',
-  'FIREBASE_PROJECT_ID',
-  'FIREBASE_APP_ID',
-  'FIREBASE_MESSAGING_SENDER_ID'
+  'VITE_FIREBASE_API_KEY',
+  'VITE_FIREBASE_AUTH_DOMAIN',
+  'VITE_FIREBASE_DATABASE_URL',
+  'VITE_FIREBASE_PROJECT_ID',
+  'VITE_FIREBASE_APP_ID',
+  'VITE_FIREBASE_MESSAGING_SENDER_ID'
 ];
 const missingFirebaseKeys = requiredFirebaseKeys.filter(key => !process.env[key]);
 const firebaseConfigProvided = missingFirebaseKeys.length !== requiredFirebaseKeys.length;
+
+if (process.env.CI === 'true' && !firebaseConfigProvided) {
+  throw new Error(`Missing Firebase build configuration: ${missingFirebaseKeys.join(', ')}`);
+}
 
 if (firebaseConfigProvided && missingFirebaseKeys.length > 0) {
   throw new Error(`Incomplete Firebase build configuration. Missing: ${missingFirebaseKeys.join(', ')}`);
@@ -18,14 +22,14 @@ if (firebaseConfigProvided && missingFirebaseKeys.length > 0) {
 
 const firebaseConfig = firebaseConfigProvided
   ? {
-      apiKey: process.env.FIREBASE_API_KEY,
-      authDomain: process.env.FIREBASE_AUTH_DOMAIN,
-      databaseURL: process.env.FIREBASE_DATABASE_URL,
-      projectId: process.env.FIREBASE_PROJECT_ID,
-      appId: process.env.FIREBASE_APP_ID,
-      messagingSenderId: process.env.FIREBASE_MESSAGING_SENDER_ID,
-      ...(process.env.FIREBASE_STORAGE_BUCKET
-        ? { storageBucket: process.env.FIREBASE_STORAGE_BUCKET }
+      apiKey: process.env.VITE_FIREBASE_API_KEY,
+      authDomain: process.env.VITE_FIREBASE_AUTH_DOMAIN,
+      databaseURL: process.env.VITE_FIREBASE_DATABASE_URL,
+      projectId: process.env.VITE_FIREBASE_PROJECT_ID,
+      appId: process.env.VITE_FIREBASE_APP_ID,
+      messagingSenderId: process.env.VITE_FIREBASE_MESSAGING_SENDER_ID,
+      ...(process.env.VITE_FIREBASE_STORAGE_BUCKET
+        ? { storageBucket: process.env.VITE_FIREBASE_STORAGE_BUCKET }
         : {})
     }
   : null;

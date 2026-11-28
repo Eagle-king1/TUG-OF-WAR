@@ -29,16 +29,16 @@ The build can receive Firebase web app configuration through GitHub repository *
 
 Required for Firebase Authentication and Realtime Database:
 
-- `FIREBASE_API_KEY`
-- `FIREBASE_AUTH_DOMAIN`
-- `FIREBASE_DATABASE_URL`
-- `FIREBASE_PROJECT_ID`
-- `FIREBASE_APP_ID`
-- `FIREBASE_MESSAGING_SENDER_ID`
+- `VITE_FIREBASE_API_KEY`
+- `VITE_FIREBASE_AUTH_DOMAIN`
+- `VITE_FIREBASE_DATABASE_URL`
+- `VITE_FIREBASE_PROJECT_ID`
+- `VITE_FIREBASE_APP_ID`
+- `VITE_FIREBASE_MESSAGING_SENDER_ID`
 
 Optional unless Firebase Storage is added:
 
-- `FIREBASE_STORAGE_BUCKET`
+- `VITE_FIREBASE_STORAGE_BUCKET`
 
 The workflow passes these values into Vite at build time. The config is not committed to source. Values embedded in a public web app—including the Firebase web API key—are visible to visitors; they are identifiers/configuration, not authorization secrets. Protect user data with Firebase Authentication and restrictive Realtime Database Security Rules. Never put a Firebase service-account private key or database secret in client configuration or in these client-config secrets.
 
