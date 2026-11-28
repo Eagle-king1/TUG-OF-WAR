@@ -222,7 +222,7 @@ The Firebase web API key and app identifiers are public client configuration aft
 - GitHub Actions now runs local browser tests, emulator-backed multiplayer/rules tests, dependency audit, and the production build before deployment.
 - V1 frontend source is deployed to GitHub Pages by successful workflow run `46156128162`; the live HTML and injected Firebase client configuration were smoke-checked.
 - The owner reports that production Realtime Database rules are applied.
-- The initial live two-browser smoke test uncovered a malformed `VITE_FIREBASE_DATABASE_URL`: the deployed config used the bare `firebasedatabase.app` host, so the Firebase SDK could not initialize the database. The owner has updated the Actions secret to the full database-instance URL; the guarded build, redeployment, and live smoke test are pending.
+- The initial live two-browser smoke test uncovered a malformed `VITE_FIREBASE_DATABASE_URL`: the deployed config used the bare `firebasedatabase.app` host, so the Firebase SDK could not initialize the database. Although the owner indicated the Actions secret was updated, the next CI run still rejected its value; verify the exact secret name and full database-instance URL before redeploying.
 - V1 is not considered live until guest sign-in, room creation/join, synchronized play, and host refresh recovery pass against the production database. Do not tag the release before this gate passes.
 - Sprint 5 is partial: host refresh/reconnect is implemented; rematches and match history are not.
 - Sprint 6 remains open for live verification. V2 multi-member teams remain deferred until V1's online match flow is verified.
