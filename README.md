@@ -2,6 +2,8 @@
 
 A two-team arithmetic game with local play and casual online matches. The production entry point is `index.html`; `ai_studio_code.html` remains as a compatibility entry point.
 
+The verified V1 release is version **1.0.0**.
+
 ## Run locally
 
 ```sh

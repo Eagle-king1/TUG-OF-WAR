@@ -223,6 +223,6 @@ The Firebase web API key and app identifiers are public client configuration aft
 - V1 frontend source and corrected Firebase client configuration are deployed to GitHub Pages by successful workflow run `46160078753`.
 - The owner applied the production Realtime Database rules. A live two-browser smoke test passed: guest sign-in, private room create/join, ready-up, synchronized answers, and host refresh recovery.
 - The production `VITE_FIREBASE_DATABASE_URL` build guard prevents deploying a bare Firebase domain instead of the full database-instance URL.
-- V1's deployment and live verification gates are complete. V2 multi-member teams remain deferred.
+- V1's deployment and live verification gates are complete. Exact dependency versions and the application version are locked at 1.0.0; the Git tag is created after this final CI run. V2 multi-member teams remain deferred.
 - Sprint 5 is partial: host refresh/reconnect is implemented; rematches and match history are not.
 - Sprint 6's V1 release checks are complete; extended operational hardening and post-launch monitoring remain ongoing responsibilities.
