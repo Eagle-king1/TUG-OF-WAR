@@ -63,6 +63,6 @@ In Firebase Console, enable Anonymous Authentication and authorize the deployed 
 
 The GitHub Actions workflow in `.github/workflows/deploy-pages.yml` runs local browser tests, emulator-backed multiplayer and rules tests, dependency audit, and a production build before deploying `dist/` to GitHub Pages when changes are pushed to `main`.
 
-The repository owner must enable **Settings → Pages → Build and deployment → GitHub Actions**. The workflow also needs the six required Actions secrets above. Until a successful deployment and a two-device live smoke test are confirmed, do not consider V1 deployed.
+The repository owner must enable **Settings → Pages → Build and deployment → GitHub Actions**. The workflow also needs the six required Actions secrets above. V1 is deployed and has passed a live two-browser smoke test at [the GitHub Pages site](https://eagle-king1.github.io/TUG-OF-WAR/).
 
 See [master-plan.md](./master-plan.md) for milestones, Spark limitations, release gates, and deferred V2 team rules. See [notes.md](./notes.md) for observations and architecture decisions.

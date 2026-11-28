@@ -220,9 +220,9 @@ The Firebase web API key and app identifiers are public client configuration aft
 - Sprint 4 (casual synchronized match) is implemented with host coordination, player-scoped answer actions, host-only state publication, private host recovery data, and refresh recovery.
 - Local verification passed: 6 browser tests, the two-browser emulator flow, 3 database authorization tests, production build, and dependency audit (0 vulnerabilities).
 - GitHub Actions now runs local browser tests, emulator-backed multiplayer/rules tests, dependency audit, and the production build before deployment.
-- V1 frontend source is deployed to GitHub Pages by successful workflow run `46156128162`; the live HTML and injected Firebase client configuration were smoke-checked.
-- The owner reports that production Realtime Database rules are applied.
-- The initial live two-browser smoke test uncovered a malformed `VITE_FIREBASE_DATABASE_URL`: the deployed config used the bare `firebasedatabase.app` host, so the Firebase SDK could not initialize the database. Although the owner indicated the Actions secret was updated, the next CI run still rejected its value; verify the exact secret name and full database-instance URL before redeploying.
-- V1 is not considered live until guest sign-in, room creation/join, synchronized play, and host refresh recovery pass against the production database. Do not tag the release before this gate passes.
+- V1 frontend source and corrected Firebase client configuration are deployed to GitHub Pages by successful workflow run `46160078753`.
+- The owner applied the production Realtime Database rules. A live two-browser smoke test passed: guest sign-in, private room create/join, ready-up, synchronized answers, and host refresh recovery.
+- The production `VITE_FIREBASE_DATABASE_URL` build guard prevents deploying a bare Firebase domain instead of the full database-instance URL.
+- V1's deployment and live verification gates are complete. V2 multi-member teams remain deferred.
 - Sprint 5 is partial: host refresh/reconnect is implemented; rematches and match history are not.
-- Sprint 6 remains open for live verification. V2 multi-member teams remain deferred until V1's online match flow is verified.
+- Sprint 6's V1 release checks are complete; extended operational hardening and post-launch monitoring remain ongoing responsibilities.
