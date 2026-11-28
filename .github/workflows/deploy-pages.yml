@@ -45,8 +45,11 @@ jobs:
       - name: Install Chromium for browser tests
         run: npx playwright install --with-deps chromium
 
-      - name: Run browser tests
+      - name: Run local browser tests
         run: npm test
+
+      - name: Run online and database rules tests
+        run: npm run test:online
 
       - name: Build app
         run: npm run build

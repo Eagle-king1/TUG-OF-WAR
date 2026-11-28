@@ -11,17 +11,28 @@ const requiredFirebaseKeys = [
 ];
 const missingFirebaseKeys = requiredFirebaseKeys.filter(key => !process.env[key]);
 const firebaseConfigProvided = missingFirebaseKeys.length !== requiredFirebaseKeys.length;
+const firebaseEmulatorTest = process.env.FIREBASE_EMULATOR_TEST === 'true';
 
-if (process.env.CI === 'true' && !firebaseConfigProvided) {
+if (process.env.CI === 'true' && !firebaseConfigProvided && !firebaseEmulatorTest) {
   throw new Error(`Missing Firebase build configuration: ${missingFirebaseKeys.join(', ')}`);
 }
 
-if (firebaseConfigProvided && missingFirebaseKeys.length > 0) {
+if (!firebaseEmulatorTest && firebaseConfigProvided && missingFirebaseKeys.length > 0) {
   throw new Error(`Incomplete Firebase build configuration. Missing: ${missingFirebaseKeys.join(', ')}`);
 }
 
-const firebaseConfig = firebaseConfigProvided
+const firebaseConfig = firebaseEmulatorTest
   ? {
+      apiKey: 'demo-api-key',
+      authDomain: 'localhost',
+      databaseURL: 'https://demo-tug-of-war-default-rtdb.firebaseio.com',
+      projectId: 'demo-tug-of-war',
+      appId: 'demo-app-id',
+      messagingSenderId: '1234567890',
+      useEmulators: true
+    }
+  : firebaseConfigProvided
+    ? {
       apiKey: process.env.VITE_FIREBASE_API_KEY,
       authDomain: process.env.VITE_FIREBASE_AUTH_DOMAIN,
       databaseURL: process.env.VITE_FIREBASE_DATABASE_URL,
@@ -31,12 +42,13 @@ const firebaseConfig = firebaseConfigProvided
       ...(process.env.VITE_FIREBASE_STORAGE_BUCKET
         ? { storageBucket: process.env.VITE_FIREBASE_STORAGE_BUCKET }
         : {})
-    }
-  : null;
+      }
+    : null;
 
 const serializedFirebaseConfig = JSON.stringify(firebaseConfig).replaceAll('<', '\\u003c');
 
 export default defineConfig({
+  base: './',
   plugins: [
     {
       name: 'inject-firebase-client-config',

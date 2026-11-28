@@ -1,5 +1,10 @@
 import { expect, test } from '@playwright/test';
 
+async function openLocalGame(page) {
+  await page.goto('./');
+  await page.locator('#btn-play-local').click();
+}
+
 async function enterAnswer(page, team, answer) {
   const pad = page.locator(`.keypad[data-team="${team}"]`);
   for (const digit of String(answer)) {
@@ -47,7 +52,7 @@ async function selectOnlyOperation(page, operation) {
 }
 
 test('setup, keypad feedback, scoring, streak power, knockout, rematch, and controls', async ({ page }) => {
-  await page.goto('./');
+  await openLocalGame(page);
   await expect(page.locator('#setup-modal')).toBeVisible();
 
   await page.locator('#ops-chips [data-op="-"]').click();
@@ -131,7 +136,7 @@ test('setup, keypad feedback, scoring, streak power, knockout, rematch, and cont
 });
 
 test('each arithmetic operation produces an answerable question', async ({ page }) => {
-  await page.goto('./');
+  await openLocalGame(page);
   await page.locator('#diff-chips [data-diff="easy"]').click();
 
   const symbols = { '+': '+', '-': '−', '*': '×', '/': '÷' };
@@ -151,7 +156,7 @@ test('each arithmetic operation produces an answerable question', async ({ page 
 
 test('timed match ends in a tie when neither team pulls', async ({ page }) => {
   await page.clock.install();
-  await page.goto('./');
+  await openLocalGame(page);
   await page.locator('#time-chips [data-time="45"]').click();
   await page.locator('#btn-start-match').click();
   await page.clock.runFor(2800);
@@ -168,7 +173,7 @@ test('timed match ends in a tie when neither team pulls', async ({ page }) => {
 
 test('timed match awards the result to the team with the rope advantage', async ({ page }) => {
   await page.clock.install();
-  await page.goto('./');
+  await openLocalGame(page);
   await page.locator('#time-chips [data-time="45"]').click();
   await page.locator('#btn-start-match').click();
   await page.clock.runFor(2800);
@@ -181,7 +186,7 @@ test('timed match awards the result to the team with the rope advantage', async 
 
 test('layout remains usable on a narrow phone viewport', async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 812 });
-  await page.goto('./');
+  await openLocalGame(page);
   await expect(page.locator('#setup-modal')).toBeVisible();
   await page.locator('#input-name-1').fill('Phone Team');
   await startSelectedMatch(page);
@@ -197,5 +202,6 @@ test('layout remains usable on a narrow phone viewport', async ({ page }) => {
 test('legacy URL redirects to the root game entry', async ({ page }) => {
   await page.goto('./ai_studio_code.html');
   await expect(page).toHaveURL(/\/index\.html$/);
+  await page.locator('#btn-play-local').click();
   await expect(page.locator('#setup-modal')).toBeVisible();
 });

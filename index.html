@@ -523,6 +523,103 @@
     gap: 18px;
     animation: popIn 0.28s cubic-bezier(0.34, 1.56, 0.64, 1);
   }
+  [hidden] { display: none !important; }
+  .online-home {
+    max-width: 560px;
+    max-height: calc(100dvh - 32px);
+    overflow-y: auto;
+  }
+  .online-intro {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+  }
+  .online-intro p,
+  .online-note {
+    margin: 0;
+    color: var(--muted);
+    font-size: 0.88rem;
+    line-height: 1.55;
+  }
+  .online-form {
+    display: grid;
+    gap: 9px;
+  }
+  .online-form label {
+    color: var(--muted);
+    font-size: 0.7rem;
+    font-weight: 750;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+  }
+  .online-form input {
+    width: 100%;
+    min-height: 46px;
+    padding: 11px 13px;
+    border: 1px solid var(--border);
+    border-radius: 11px;
+    background: var(--surface-soft);
+    color: var(--ink);
+    font: inherit;
+    font-weight: 650;
+    outline: none;
+  }
+  .online-form input:focus { border-color: var(--ink); background: #fff; }
+  .online-actions {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+  }
+  .online-actions .primary-btn { min-height: 48px; }
+  .secondary-btn {
+    min-height: 46px;
+    padding: 10px 14px;
+    border: 1px solid var(--border);
+    border-radius: 11px;
+    background: var(--surface-soft);
+    color: var(--ink);
+    font: inherit;
+    font-weight: 750;
+    cursor: pointer;
+  }
+  .online-status {
+    min-height: 20px;
+    margin: 0;
+    color: var(--muted);
+    font-size: 0.85rem;
+    line-height: 1.45;
+  }
+  .online-status[data-kind="error"] { color: #b43e35; }
+  .online-status[data-kind="success"] { color: var(--green); }
+  .room-code {
+    padding: 15px;
+    border: 1px dashed #c9c8bf;
+    border-radius: 14px;
+    background: var(--surface-soft);
+    text-align: center;
+  }
+  .room-code strong {
+    display: block;
+    margin-top: 5px;
+    font-size: 1.55rem;
+    letter-spacing: 0.16em;
+    font-variant-numeric: tabular-nums;
+  }
+  .room-roster {
+    display: grid;
+    gap: 8px;
+  }
+  .room-player {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 11px 13px;
+    border: 1px solid var(--border);
+    border-radius: 11px;
+    font-size: 0.88rem;
+  }
+  .room-player small { color: var(--muted); }
+  .keypad.online-disabled { opacity: 0.45; }
 
   .modal h2 {
     margin: 0;
@@ -733,6 +830,7 @@
     .tug-meter-wrap { display: none; }
     .modal { padding: 20px; border-radius: 18px; }
     .name-inputs { grid-template-columns: 1fr; }
+    .online-actions { grid-template-columns: 1fr; }
   }
 </style>
 </head>
@@ -748,6 +846,7 @@
       <span>Tug of War / Mathematics</span>
     </div>
     <div class="top-controls">
+      <button class="icon-btn" id="btn-lobby" type="button" hidden>Lobby</button>
       <button class="icon-btn" id="btn-sound" title="Toggle Sound" aria-label="Toggle sound">Sound</button>
       <button class="icon-btn" id="btn-restart" title="Restart Match" aria-label="Restart match">Restart</button>
       <button class="icon-btn" id="btn-settings" title="Game Settings" aria-label="Game setup">Setup</button>
@@ -935,8 +1034,56 @@
   </main>
 </div>
 
+<!-- Account and private-room lobby -->
+<div class="modal-backdrop" id="home-modal" role="dialog" aria-modal="true" aria-labelledby="home-title">
+  <div class="modal online-home">
+    <div class="online-intro">
+      <span class="brand-badge" style="width:max-content;">Tug of War</span>
+      <h2 id="home-title">Play together</h2>
+      <p>Continue as a guest, create a private room, share the invite code, then play one-on-one.</p>
+    </div>
+
+    <div id="account-form" class="online-form">
+      <label for="display-name">Your display name</label>
+      <input id="display-name" type="text" maxlength="24" autocomplete="nickname" placeholder="e.g. Alex" />
+      <button class="primary-btn" id="btn-guest-account" type="button">Continue as guest</button>
+    </div>
+
+    <div id="room-actions" class="online-form" hidden>
+      <button class="primary-btn" id="btn-create-room" type="button">Create a room</button>
+      <label for="room-code-input">Join with a room code</label>
+      <div class="online-actions">
+        <input id="room-code-input" type="text" maxlength="12" autocomplete="off" spellcheck="false" placeholder="12-character code" aria-label="Room code" />
+        <button class="secondary-btn" id="btn-join-room" type="button">Join room</button>
+      </div>
+    </div>
+
+    <section id="room-panel" class="online-form" hidden aria-label="Room lobby">
+      <div class="room-code">
+        <span class="setting-label">Invite code</span>
+        <strong id="room-code-display"></strong>
+        <button class="secondary-btn" id="btn-copy-invite" type="button">Copy invite link</button>
+      </div>
+      <div id="room-roster" class="room-roster" aria-live="polite"></div>
+      <p class="online-note" id="lobby-guidance">Waiting for the other player to join.</p>
+      <div class="online-actions">
+        <button class="primary-btn" id="btn-ready" type="button">I'm ready</button>
+        <button class="secondary-btn" id="btn-start-online" type="button" hidden>Start match</button>
+      </div>
+      <div class="online-actions">
+        <button class="secondary-btn" id="btn-return-match" type="button" hidden>Return to match</button>
+        <button class="secondary-btn" id="btn-leave-room" type="button">Leave room</button>
+      </div>
+    </section>
+
+    <p class="online-status" id="online-status" role="status" aria-live="polite"></p>
+    <button class="secondary-btn" id="btn-play-local" type="button">Play locally</button>
+    <p class="online-note">Guest accounts stay on this browser and cannot be recovered on another device. Online matches are casual and host-coordinated; local play works without signing in.</p>
+  </div>
+</div>
+
 <!-- Setup Modal -->
-<div class="modal-backdrop" id="setup-modal">
+<div class="modal-backdrop hidden" id="setup-modal">
   <div class="modal">
     <h2>Match Setup</h2>
 
@@ -1063,11 +1210,16 @@
   const MAX_ROPE = 6; // ±6 pulls for knockout
   const state = {
     running: false,
+    finished: false,
+    winner: null,
+    endReason: '',
     ops: ['+', '-'],
     diff: 'medium',
     duration: 60,
     timeLeft: 60,
+    deadline: null,
     timerId: null,
+    countdownId: null,
     ropePos: 0, // negative = Team 1 (left), positive = Team 2 (right)
     teams: {
       1: { name: 'Team Blue', score: 0, streak: 0, bestStreak: 0, attempts: 0, correct: 0, input: '', question: null, locked: false },
@@ -1088,6 +1240,46 @@
   const winModal = $('win-modal');
   const countdownOverlay = $('countdown-overlay');
   const countdownNum = $('countdown-num');
+  let onlineContext = null;
+  let suppressOnlinePublish = false;
+
+  function getOnlineSnapshot(includeAnswers = false) {
+    const snapshotTeam = team => ({
+      name: team.name,
+      score: team.score,
+      streak: team.streak,
+      bestStreak: team.bestStreak,
+      attempts: team.attempts,
+      correct: team.correct,
+      question: team.question ? {
+        id: team.question.id,
+        text: team.question.text,
+        ...(includeAnswers ? { answer: team.question.answer } : {})
+      } : null
+    });
+
+    return {
+      status: state.finished ? 'finished' : state.running ? 'playing' : 'countdown',
+      ops: state.ops,
+      diff: state.diff,
+      duration: state.duration,
+      timeLeft: state.timeLeft,
+      deadline: state.deadline ?? 0,
+      ropePos: state.ropePos,
+      winner: state.winner ?? -1,
+      reason: state.endReason,
+      teams: {
+        1: snapshotTeam(state.teams[1]),
+        2: snapshotTeam(state.teams[2])
+      }
+    };
+  }
+
+  function publishOnlineState() {
+    if (onlineContext?.isHost && !suppressOnlinePublish) {
+      onlineContext.onStateChange(getOnlineSnapshot(), getOnlineSnapshot(true));
+    }
+  }
 
   /* ---------------- QUESTION GENERATOR ---------------- */
   const rand = (min, max) => Math.floor(Math.random() * (max - min + 1)) + min;
@@ -1122,7 +1314,11 @@
       else { b = rand(3, 15); ans = rand(4, 16); }
       a = b * ans;
     }
-    return { text: `${a} ${sym} ${b} = ?`, answer: ans };
+    return {
+      id: window.crypto?.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2)}`,
+      text: `${a} ${sym} ${b} = ?`,
+      answer: ans
+    };
   }
 
   /* ---------------- RENDERING ---------------- */
@@ -1184,6 +1380,9 @@
       timerPill.classList.remove('urgent');
       return;
     }
+    if (onlineContext && state.deadline) {
+      state.timeLeft = Math.max(0, Math.ceil((state.deadline - Date.now()) / 1000));
+    }
     const m = String(Math.floor(state.timeLeft / 60)).padStart(2, '0');
     const s = String(state.timeLeft % 60).padStart(2, '0');
     timerText.textContent = `${m}:${s}`;
@@ -1231,6 +1430,23 @@
     const team = state.teams[t];
     const ansEl = $(`ans-${t}`);
 
+    if (onlineContext && !onlineContext.isHost) {
+      if (team.input === '') {
+        ansEl.classList.add('wrong');
+        sfx.wrong();
+        setTimeout(() => ansEl.classList.remove('wrong'), 360);
+        return;
+      }
+
+      const answer = Number(team.input);
+      const questionId = team.question?.id;
+      team.input = '';
+      team.locked = true;
+      renderTeam(t);
+      onlineContext.sendAnswer({ answer, questionId });
+      return;
+    }
+
     if (team.input === '') {
       ansEl.classList.add('wrong');
       sfx.wrong();
@@ -1274,6 +1490,8 @@
 
       if (Math.abs(state.ropePos) >= MAX_ROPE) {
         endMatch(t, 'Knockout Victory! Rope pulled past the line.');
+      } else {
+        publishOnlineState();
       }
     } else {
       team.streak = 0;
@@ -1283,6 +1501,7 @@
       ansEl.classList.add('wrong');
       sfx.wrong();
       renderTeam(t);
+      publishOnlineState();
 
       setTimeout(() => {
         team.locked = false;
@@ -1297,9 +1516,14 @@
     setupModal.classList.add('hidden');
     winModal.classList.add('hidden');
     clearInterval(state.timerId);
+    clearInterval(state.countdownId);
 
     state.teams[1].name = $('input-name-1').value.trim() || 'Team Blue';
     state.teams[2].name = $('input-name-2').value.trim() || 'Team Red';
+    state.finished = false;
+    state.winner = null;
+    state.endReason = '';
+    state.deadline = null;
 
     [1, 2].forEach(t => {
       Object.assign(state.teams[t], {
@@ -1316,16 +1540,18 @@
 
     renderArena();
     renderTimer();
+    publishOnlineState();
     runCountdown();
   }
 
   function runCountdown() {
     let count = 3;
+    if (onlineContext) onlineContext.countdownStarted = true;
     countdownOverlay.classList.remove('hidden');
     countdownNum.textContent = count;
     sfx.countdown(false);
 
-    const cd = setInterval(() => {
+    state.countdownId = setInterval(() => {
       count--;
       if (count > 0) {
         countdownNum.textContent = count;
@@ -1337,10 +1563,15 @@
         countdownNum.textContent = 'PULL!';
         sfx.countdown(true);
       } else {
-        clearInterval(cd);
+        clearInterval(state.countdownId);
+        state.countdownId = null;
         countdownOverlay.classList.add('hidden');
         state.running = true;
+        if (state.duration > 0 && onlineContext?.isHost) {
+          state.deadline = Date.now() + state.duration * 1000;
+        }
         startTimer();
+        publishOnlineState();
       }
     }, 700);
   }
@@ -1350,10 +1581,15 @@
     clearInterval(state.timerId);
     state.timerId = setInterval(() => {
       if (!state.running) return;
-      state.timeLeft--;
+      if (onlineContext && state.deadline) {
+        state.timeLeft = Math.max(0, Math.ceil((state.deadline - Date.now()) / 1000));
+      } else {
+        state.timeLeft--;
+      }
       renderTimer();
       if (state.timeLeft <= 0) {
         clearInterval(state.timerId);
+        if (onlineContext && !onlineContext.isHost) return;
         if (state.ropePos < 0) endMatch(1, "Time's Up — Blue pulled further!");
         else if (state.ropePos > 0) endMatch(2, "Time's Up — Red pulled further!");
         else endMatch(0, "Time's Up — Dead Even Tie!");
@@ -1363,7 +1599,12 @@
 
   function endMatch(winner, reason) {
     state.running = false;
+    state.finished = true;
+    state.winner = winner;
+    state.endReason = reason;
     clearInterval(state.timerId);
+    clearInterval(state.countdownId);
+    state.countdownId = null;
     sfx.win();
     if (winner !== 0) launchConfetti();
 
@@ -1387,6 +1628,128 @@
     `).join('');
 
     setTimeout(() => winModal.classList.remove('hidden'), 350);
+    publishOnlineState();
+  }
+
+  function applyOnlineSnapshot(snapshot) {
+    if (!onlineContext || onlineContext.isHost || !snapshot?.teams) return;
+
+    state.ops = snapshot.ops;
+    state.diff = snapshot.diff;
+    state.duration = snapshot.duration;
+    state.timeLeft = snapshot.timeLeft;
+    state.deadline = snapshot.deadline || null;
+    state.ropePos = snapshot.ropePos;
+    [1, 2].forEach(t => {
+      const incoming = snapshot.teams[t];
+      Object.assign(state.teams[t], {
+        name: incoming.name,
+        score: incoming.score,
+        streak: incoming.streak,
+        bestStreak: incoming.bestStreak,
+        attempts: incoming.attempts,
+        correct: incoming.correct,
+        input: '',
+        locked: false,
+        question: incoming.question ? { ...incoming.question, answer: null } : null
+      });
+      renderTeam(t);
+    });
+    $('diff-label').textContent = `${state.diff.toUpperCase()} • ${state.ops.join(' ')}`;
+    renderArena();
+    renderTimer();
+
+    if (snapshot.status === 'countdown' && !onlineContext.countdownStarted) {
+      runCountdown();
+    } else if (snapshot.status === 'playing' && !onlineContext.countdownStarted) {
+      onlineContext.countdownStarted = true;
+      state.running = true;
+      startTimer();
+    } else if (snapshot.status === 'playing' && !state.running && state.countdownId === null) {
+      state.running = true;
+      startTimer();
+    }
+    if (snapshot.status === 'finished' && !state.finished) {
+      state.running = false;
+      endMatch(snapshot.winner, snapshot.reason);
+    }
+  }
+
+  function restoreOnlineHostSnapshot(snapshot) {
+    if (!onlineContext?.isHost || !snapshot?.teams) return;
+    state.ops = snapshot.ops;
+    state.diff = snapshot.diff;
+    state.duration = snapshot.duration;
+    state.timeLeft = snapshot.timeLeft;
+    state.deadline = snapshot.deadline || null;
+    state.ropePos = snapshot.ropePos;
+    [1, 2].forEach(t => {
+      const incoming = snapshot.teams[t];
+      Object.assign(state.teams[t], {
+        name: incoming.name,
+        score: incoming.score,
+        streak: incoming.streak,
+        bestStreak: incoming.bestStreak,
+        attempts: incoming.attempts,
+        correct: incoming.correct,
+        input: '',
+        locked: false,
+        question: incoming.question ? { ...incoming.question } : null
+      });
+      renderTeam(t);
+    });
+    state.finished = snapshot.status === 'finished';
+    state.winner = snapshot.winner < 0 ? null : snapshot.winner;
+    state.endReason = snapshot.reason;
+    state.running = snapshot.status === 'playing';
+    $('diff-label').textContent = `${state.diff.toUpperCase()} • ${state.ops.join(' ')}`;
+    renderArena();
+    renderTimer();
+
+    if (snapshot.status === 'countdown') {
+      runCountdown();
+    } else if (snapshot.status === 'playing') {
+      $('home-modal').classList.add('hidden');
+      startTimer();
+    } else if (snapshot.status === 'finished') {
+      suppressOnlinePublish = true;
+      endMatch(snapshot.winner, snapshot.reason);
+      suppressOnlinePublish = false;
+    }
+  }
+
+  function applyRemoteAnswer(answer, questionId) {
+    const team = state.teams[2];
+    if (!onlineContext?.isHost || !state.running || team.question?.id !== questionId) return false;
+    team.input = String(answer);
+    submitAnswer(2);
+    return true;
+  }
+
+  function setOnlineContext(context) {
+    onlineContext = { countdownStarted: false, ...context };
+    $('btn-rematch').hidden = true;
+    $('btn-win-setup').textContent = 'Return to room';
+    document.querySelectorAll('.keypad').forEach(pad => {
+      const isPlayerPad = Number(pad.dataset.team) === onlineContext.team;
+      pad.classList.toggle('online-disabled', !isPlayerPad);
+      pad.querySelectorAll('button').forEach(button => { button.disabled = !isPlayerPad; });
+    });
+  }
+
+  function clearPendingAnswer(teamId) {
+    state.teams[teamId].locked = false;
+    renderTeam(teamId);
+  }
+
+  function setLocalMode() {
+    onlineContext = null;
+    $('btn-rematch').hidden = false;
+    $('btn-win-setup').textContent = '⚙ Setup';
+    document.querySelectorAll('.keypad').forEach(pad => {
+      pad.classList.remove('online-disabled');
+      pad.querySelectorAll('button').forEach(button => { button.disabled = false; });
+    });
   }
 
   /* ---------------- CONFETTI ---------------- */
@@ -1485,14 +1848,35 @@
   });
   $('btn-win-setup').addEventListener('click', () => {
     winModal.classList.add('hidden');
-    setupModal.classList.remove('hidden');
+    if (onlineContext) {
+      document.getElementById('home-modal').classList.remove('hidden');
+    } else {
+      setupModal.classList.remove('hidden');
+    }
   });
 
   $('btn-sound').addEventListener('click', () => {
     sfx.enabled = !sfx.enabled;
     $('btn-sound').textContent = sfx.enabled ? 'Sound' : 'Muted';
   });
+
+  window.TugOfWar = {
+    applyOnlineSnapshot,
+    applyRemoteAnswer,
+    clearPendingAnswer,
+    getOnlineSnapshot,
+    restoreOnlineHostSnapshot,
+    setLocalMode,
+    setOnlineContext,
+    startOnlineMatch(blueName, redName) {
+      if (!onlineContext?.isHost) throw new Error('Only the room host can start the match.');
+      $('input-name-1').value = blueName;
+      $('input-name-2').value = redName;
+      startMatch();
+    }
+  };
 })();
 </script>
+<script type="module" src="./src/online.js"></script>
 </body>
 </html>

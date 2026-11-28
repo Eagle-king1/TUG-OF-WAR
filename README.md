@@ -1,6 +1,6 @@
 # Tug of War: Math Arena
 
-A two-team arithmetic game that currently runs locally in the browser. The production entry point is `index.html`; `ai_studio_code.html` remains as a compatibility redirect.
+A two-team arithmetic game with local play and casual online matches. The production entry point is `index.html`; `ai_studio_code.html` remains as a compatibility entry point.
 
 ## Run locally
 
@@ -9,25 +9,42 @@ npm ci
 npm run dev
 ```
 
+Open the local URL printed by Vite (normally `http://localhost:5173`). Stop the foreground dev server with **Ctrl+C** in that terminal. `npm run start` is an alias for the same server.
+
 Other useful commands:
 
 ```sh
-npm test       # Playwright browser tests; install Chromium first if needed
-npm run build  # Production build into dist/
-npm run preview
+npm test             # Local-play browser tests
+npm run test:online  # Firebase Auth/Realtime Database emulator and two-browser tests
+npm run build        # Production build into dist/
+npm run preview      # Serve the production build locally
+npm audit            # Check dependency advisories
 ```
 
-## Free static hosting
+## V1 online flow
 
-The GitHub Actions workflow in `.github/workflows/deploy-pages.yml` tests, builds, and deploys `dist/` to GitHub Pages when changes are pushed to `main`.
+1. Choose a guest display name; Firebase Anonymous Auth creates and restores the browser's guest identity.
+2. Create a private room and share its code/link, or enter a friend's code.
+3. Both players ready up in the lobby; the host starts a one-player-per-team match.
+4. Answers and match progress synchronize live. A host refresh can recover the match from its private state snapshot.
 
-Before the first deployment, the repository owner must open **Settings → Pages → Build and deployment**, select **GitHub Actions**, and save. The site then appears at the GitHub Pages URL shown in that settings page.
+Anonymous identities are tied to the browser and cannot be recovered on another device. Local play remains available without Firebase configuration.
 
-## Firebase build configuration
+Online matches are **casual and host-coordinated**, not cheat-proof: on Firebase Spark, one player's browser coordinates shared match state. Do not use this architecture for ranked/competitive play or represent it as server-authoritative. Cloud Functions require Firebase Blaze; a trusted server would be needed for competitive integrity.
 
-The build can receive Firebase web app configuration through GitHub repository **Settings → Secrets and variables → Actions → New repository secret**. Add these names exactly:
+The Firebase Realtime Database emulator is configured by `firebase.json` and `database.rules.json`. `npm run test:online` starts the Auth and Database emulators, runs the two-browser flow and authorization-rule tests, then shuts them down. Rules should be tested locally before applying them to a live project.
 
-Required for Firebase Authentication and Realtime Database:
+After authenticating Firebase CLI with an account that has access to the project, apply the tested rules with:
+
+```sh
+npx firebase-tools deploy --only database
+```
+
+The default Firebase project is recorded in `.firebaserc`. Confirm the project shown by the CLI before deploying.
+
+## Firebase configuration
+
+The GitHub Actions build reads these repository **Actions secrets**:
 
 - `VITE_FIREBASE_API_KEY`
 - `VITE_FIREBASE_AUTH_DOMAIN`
@@ -36,14 +53,14 @@ Required for Firebase Authentication and Realtime Database:
 - `VITE_FIREBASE_APP_ID`
 - `VITE_FIREBASE_MESSAGING_SENDER_ID`
 
-Optional unless Firebase Storage is added:
+`VITE_FIREBASE_STORAGE_BUCKET` is optional unless Firebase Storage is added. The workflow passes the values into Vite at build time. Public Firebase web configuration—including the API key—is visible to visitors and is not an authorization secret. Use Firebase Authentication and restrictive Realtime Database rules to protect data. Never put a service-account private key or database secret in client configuration.
 
-- `VITE_FIREBASE_STORAGE_BUCKET`
+In Firebase Console, enable Anonymous Authentication and authorize the deployed site's domain. The production build intentionally fails in CI if required Firebase configuration is missing or incomplete.
 
-The workflow passes these values into Vite at build time. The config is not committed to source. Values embedded in a public web app—including the Firebase web API key—are visible to visitors; they are identifiers/configuration, not authorization secrets. Protect user data with Firebase Authentication and restrictive Realtime Database Security Rules. Never put a Firebase service-account private key or database secret in client configuration or in these client-config secrets.
+## Hosting and release status
 
-Firebase initialization and online multiplayer are not implemented yet; adding these secrets alone does not enable accounts or multiplayer. The current app remains playable locally without Firebase configuration.
+The GitHub Actions workflow in `.github/workflows/deploy-pages.yml` runs local browser tests, emulator-backed multiplayer and rules tests, dependency audit, and a production build before deploying `dist/` to GitHub Pages when changes are pushed to `main`.
 
-## Project plan
+The repository owner must enable **Settings → Pages → Build and deployment → GitHub Actions**. The workflow also needs the six required Actions secrets above. Until a successful deployment and a two-device live smoke test are confirmed, do not consider V1 deployed.
 
-See [master-plan.md](./master-plan.md) for sprint scope, security and failure-mode checks, and release gates.
+See [master-plan.md](./master-plan.md) for milestones, Spark limitations, release gates, and deferred V2 team rules. See [notes.md](./notes.md) for observations and architecture decisions.

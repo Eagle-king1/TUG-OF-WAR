@@ -34,7 +34,7 @@ Turn the existing two-team math game into a deployed, two-player online game whi
 - `npm test` covers all arithmetic operators, correct/wrong/empty/cleared input, scores, streak/power, knockout, rematch/restart/setup, timed tie/win, sound, and phone-width layout.
 - The production preview and the public Pages URL render the game.
 
-## Sprint 2 — Accounts and profiles
+## Sprint 2 — Guest accounts and profiles (implemented; release verification pending)
 
 **Goal:** Add optional anonymous identity without blocking local play.
 
@@ -54,7 +54,7 @@ Turn the existing two-team math game into a deployed, two-player online game whi
 
 **Dependency / input needed:** Owner has confirmed Anonymous Auth and authorized the Pages host. The owner must make all six required `VITE_FIREBASE_*` repository secrets available to Actions; the current live-site config probe found the previous build had none.
 
-## Sprint 3 — Private rooms and lobby
+## Sprint 3 — Private rooms and lobby (implemented; release verification pending)
 
 **Goal:** Let two authenticated anonymous players find each other and agree on a match.
 
@@ -71,26 +71,26 @@ Turn the existing two-team math game into a deployed, two-player online game whi
 - Third-party users cannot read or join a room without authorization.
 - Both players see the same lobby and match settings in realtime.
 
-## Sprint 4 — Server-authoritative realtime match
+## Sprint 4 — Host-coordinated casual match (implemented; release verification pending)
 
-**Goal:** Synchronize casual online rounds within Firebase Spark's no-billing constraint.
+**Goal:** Synchronize casual online rounds within Firebase Spark's no-billing constraint, without implying trusted server authority.
 
 **Deliverables**
 
 - Restrictive Realtime Database rules so participants can only submit their own answer actions and cannot directly rewrite another player's profile or room membership.
 - A host-client coordinator that shares questions and match state to both authorized players.
-- Realtime publication of state snapshots with versions and reconnect recovery.
-- Idempotency, throttling, and stale-action checks as far as Spark rules and client coordination permit.
+- Realtime publication of public match state and a host-only answer-bearing recovery snapshot.
+- Reconnect recovery, host-only match-state writes, and player-scoped answer actions.
 - Clear product disclosure that a room host controls the shared game state and can cheat; do not describe Spark-only matches as server-authoritative or competition-grade.
 
 **Exit checks**
 
 - Two devices see identical questions and match state.
 - Non-host participants cannot rewrite room ownership or another player's inputs.
-- Duplicate/stale actions do not silently apply twice in tested normal-client flows.
+- Emulator tests cover authorized and unauthorized room, profile, match-state, private snapshot, and action writes.
 - Limitations of the host-coordinated model are documented; production competitive play remains blocked until trusted server compute is approved.
 
-## Sprint 5 — Reconnection, rematches, and history
+## Sprint 5 — Reconnection, rematches, and history (partial)
 
 **Goal:** Make matches resilient and give players useful results.
 
@@ -107,7 +107,7 @@ Turn the existing two-team math game into a deployed, two-player online game whi
 - Both players agree before a rematch begins.
 - Only authorized participants can read private match details.
 
-## Sprint 6 — Hardening and private beta
+## Sprint 6 — Hardening and private beta (in progress)
 
 **Goal:** Prepare the MVP for real users and a public preview deployment.
 
@@ -130,6 +130,28 @@ Turn the existing two-team math game into a deployed, two-player online game whi
 
 - Random matchmaking, friend lists, ratings, leaderboards, spectators, tournaments, classroom dashboards, assignments, moderation, and analytics.
 - Add these only after the private-room loop is stable and real-user feedback validates the need.
+
+## Version 2 — Multi-member teams
+
+V1 remains a two-player match: one authenticated player on Team Blue and one on Team Red. V2 adds team rooms and a simple draft while keeping the same private-room invite flow.
+
+### Draft and roster rules
+
+- Support **2–6 players total**, with a maximum of **3 players on either team**.
+- A match can start only when both teams have at least one player and the roster sizes differ by no more than one. Thus **3 vs. 2 is valid**, while 3 vs. 1 is not.
+- Offer **Auto-balance** as the default: place each new player on the smaller team; when tied, alternate or randomly choose with the choice recorded in the room state.
+- Allow players to choose/switch teams in the lobby while capacity and balance constraints remain satisfied. Lock teams when the host starts the match.
+- Do not silently move a player after teams lock. If someone leaves before start, reopen the draft; during a match, preserve their team result and show them disconnected/reconnecting.
+- Display the roster, team counts, capacity, and readiness clearly. The host can start only after all joined players are ready and the team-balance rule passes.
+
+### Fair scoring for uneven but balanced teams
+
+- Do not award extra team pulls merely because a team has one more member.
+- Use synchronized rounds: every connected player gets one answer opportunity per round; one team pull is awarded from that team's round result, not from raw submission volume.
+- Assign questions and streaks to individual players; aggregate correct/attempt totals for team accuracy. Keep personal contribution stats separate from team score.
+- Set a reconnect window and a deterministic rule for unanswered slots before starting V2; test 2-, 3-, 4-, 5-, and 6-player rooms, team swaps, full teams, disconnects, and reconnects.
+
+These are product rules for a future release, not copied visual/content assets from another game. Revisit the round-scoring rule with playtesting before V2 implementation.
 
 ## Risks and decisions to revisit
 
@@ -159,11 +181,11 @@ Turn the existing two-team math game into a deployed, two-player online game whi
 6. **Pre-release checks:** Build preview with staging variables, inspect the bundle for secrets, run dependency/security checks, test representative phones/tablets/desktops, and complete one full two-device match plus a rollback rehearsal.
 7. **Production gate:** No public account/multiplayer launch until the owner enables GitHub Pages, configures the Firebase web app/Auth, confirms privacy/retention expectations, and all security/recovery checks pass. No service-account private key may enter the client bundle or repository.
 
-## Firebase free-tier architecture gate
+## Firebase free-tier architecture decision
 
-The user's existing Firebase project and Realtime Database are the preferred backend. Firebase's current pricing documentation says Cloud Functions require the Blaze plan, although eligible usage has no-cost quotas. The initial Spark-only design must therefore avoid promising trusted server-computed scores unless it can prove every state transition is safely enforced by Realtime Database rules. Rules must be emulator-tested against adversarial clients, not just normal UI behavior.
+The selected backend is the existing Firebase project and Realtime Database on Spark. Cloud Functions require Blaze, although eligible usage has no-cost quotas. The V1 implementation is explicitly host-coordinated casual play; Realtime Database rules are not a substitute for trusted server validation.
 
-Before Sprint 4, decide between:
+If competitive play becomes a requirement, decide between:
 
 1. **Stay on Spark:** Build a limited casual multiplayer mode with strict RTDB rules and explicitly document what cheating cannot be prevented. Do not claim server-authoritative gameplay.
 2. **Enable Blaze:** Use a trusted Cloud Function/transaction for question selection, scoring, deadlines, idempotency, and winner decisions. Set billing alerts and quotas first; no-cost quotas do not guarantee a zero bill.
@@ -192,9 +214,13 @@ The Firebase web API key and app identifiers are public client configuration aft
 
 ## Execution status
 
-- Sprint 1 is active: Vite dev/build/preview scripts and a multi-page production build are in place. Next, make the app itself the root entry and keep the previous URL as a compatibility alias.
-- Backend choice updated to the owner's Firebase Anonymous Auth + Realtime Database project on Spark; this is a casual-play target, not a cheat-resistant competitive service.
-- Static build, Chromium feature tests, Firebase config injection, and GitHub Pages workflow are prepared. Repository Pages settings must be enabled by the owner; Actions access here cannot update those settings.
-- The owner has enabled Anonymous Authentication and added `eagle-king1.github.io` to Firebase Auth authorized domains.
-- Sprint 2 depends on the named `VITE_FIREBASE_*` repository secrets being available to the build. A live-site check showed the previous deployment did not receive any Firebase config; the workflow now uses the owner's exact secret names and fails in CI if required values are missing.
-- Sprint 4 must not claim anti-cheat/server authority on Spark without emulator-proven RTDB rules; Cloud Functions require Blaze billing.
+- Sprint 1 (frontend foundation) is complete: Vite dev/build/preview, root entry, compatibility entry, local browser tests, and GitHub Pages workflow.
+- Sprint 2 (guest identity/profile) is implemented using Firebase Anonymous Auth and private profile rules.
+- Sprint 3 (private room/lobby) is implemented with 12-character invite codes, fixed blue/red seats, readiness, invite links, and host start.
+- Sprint 4 (casual synchronized match) is implemented with host coordination, player-scoped answer actions, host-only state publication, private host recovery data, and refresh recovery.
+- `npm run test:online` has passed locally for the two-browser flow and database authorization tests. The full local test/build/audit checks and CI workflow run must still pass before release.
+- GitHub Actions now runs local browser tests, emulator-backed multiplayer/rules tests, dependency audit, and the production build before deployment.
+- The previous public deployment is static/local-only. No V1 source or reviewed database rules have been deployed yet.
+- V1 deployment remains gated on Pages being enabled, required Firebase Actions secrets being present, production database rules being applied, a successful Pages workflow, and a two-device live smoke test.
+- Sprint 5 is partial: host refresh/reconnect is implemented; rematches and match history are not.
+- Sprint 6 remains open for release hardening and live verification. V2 multi-member teams remain deferred until V1 is deployed and verified.
