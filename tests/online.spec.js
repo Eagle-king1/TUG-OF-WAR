@@ -63,6 +63,11 @@ test('@online two guest accounts join a private room and synchronize answers', a
     await expect(guest.locator('#countdown-overlay')).toHaveClass(/hidden/, { timeout: 8000 });
     await expect(host.locator('#timer-text')).toHaveText('03:00');
     await expect(guest.locator('#timer-text')).toHaveText('03:00');
+    await host.evaluate(() => history.back());
+    await expect(host.locator('#pause-modal')).toBeVisible();
+    await expect(host.locator('#pause-mode-note')).toContainText('continues');
+    await host.locator('#btn-resume-match').click();
+    await expect(host.locator('#pause-modal')).toHaveClass(/hidden/);
     await expect(host.locator('.keypad[data-team="1"]')).toBeVisible();
     await expect(host.locator('.keypad[data-team="2"]')).toBeHidden();
     await expect(guest.locator('.keypad[data-team="1"]')).toBeHidden();

@@ -199,6 +199,7 @@ test('layout remains usable on a narrow phone viewport', async ({ page }) => {
   }
   for (const width of [320, 375]) {
     await page.setViewportSize({ width, height: 812 });
+    await expect(page.locator('.brand > span:last-child')).toBeHidden();
     const dimensions = await page.evaluate(() => ({
       viewport: document.documentElement.clientWidth,
       content: document.documentElement.scrollWidth,
@@ -224,6 +225,42 @@ test('layout remains usable on a narrow phone viewport', async ({ page }) => {
     content: document.documentElement.scrollWidth
   }));
   expect(dimensions.content).toBeLessThanOrEqual(dimensions.viewport);
+});
+
+test('browser back navigates within the app and pauses an active match', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.goto('./');
+  const gameUrl = page.url();
+
+  await page.evaluate(() => history.back());
+  await expect(page.locator('#home-modal')).not.toHaveClass(/hidden/);
+  expect(page.url()).toBe(gameUrl);
+
+  await openLocalGame(page);
+  await page.evaluate(() => history.back());
+  await expect(page.locator('#setup-modal')).toHaveClass(/hidden/);
+  await expect(page.locator('#home-modal')).not.toHaveClass(/hidden/);
+  expect(page.url()).toBe(gameUrl);
+
+  await openLocalGame(page);
+  await startSelectedMatch(page);
+  await page.evaluate(() => history.back());
+  await expect(page.locator('#pause-modal')).toBeVisible();
+  const pausedTime = await page.locator('#timer-text').innerText();
+  await page.waitForTimeout(1200);
+  await expect(page.locator('#timer-text')).toHaveText(pausedTime);
+  await expect(page.locator('#btn-resume-match')).toBeVisible();
+  await expect(page.locator('#btn-pause-leave')).toBeVisible();
+
+  await page.locator('#btn-resume-match').click();
+  await expect(page.locator('#pause-modal')).toHaveClass(/hidden/);
+
+  await page.evaluate(() => history.back());
+  await expect(page.locator('#pause-modal')).toBeVisible();
+  await page.locator('#btn-pause-leave').click();
+  await expect(page.locator('#pause-modal')).toHaveClass(/hidden/);
+  await expect(page.locator('#home-modal')).not.toHaveClass(/hidden/);
+  expect(page.url()).toBe(gameUrl);
 });
 
 test('custom match time is selected in minutes and applied to the timer', async ({ page }) => {

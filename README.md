@@ -33,6 +33,8 @@ All modes support 1 minute, 2 minutes, a custom duration from 1–180 minutes, o
 
 Use **Share this game** to share the site URL. In a room, **Copy invite link** shares a link containing the room code.
 
+On phones, browser Back/swipe navigates within the app instead of closing it. During a local match it opens a pause menu; online matches continue while the menu is open so both players stay synchronized.
+
 ## V1 online flow
 
 1. Choose a guest display name; Firebase Anonymous Auth creates and restores the browser's guest identity.

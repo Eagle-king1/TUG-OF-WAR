@@ -542,6 +542,7 @@
     max-height: calc(100dvh - 32px);
     overflow-y: auto;
   }
+  .pause-modal { max-width: 380px; }
   .online-intro {
     display: flex;
     flex-direction: column;
@@ -881,7 +882,7 @@
     .brand-badge { height: 30px; }
     .brand { min-width: 0; flex: 1 1 auto; gap: 5px; }
     .brand-badge { padding: 0 8px; }
-    .brand > span:last-child { min-width: 0; max-width: 20vw; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .brand > span:last-child { display: none; }
     .top-controls { flex: 0 0 auto; gap: 4px; }
     .icon-btn { width: 40px; min-width: 40px; min-height: 40px; padding: 0; justify-content: center; }
     .icon-btn .button-label { display: none; }
@@ -1262,6 +1263,16 @@
   </div>
 </div>
 
+<!-- Back-navigation pause menu -->
+<div class="modal-backdrop hidden" id="pause-modal" role="dialog" aria-modal="true" aria-labelledby="pause-title">
+  <div class="modal pause-modal">
+    <h2 id="pause-title">Match paused</h2>
+    <p class="online-note" id="pause-mode-note">The match is paused. Resume when you’re ready, or leave to choose another mode.</p>
+    <button class="primary-btn" id="btn-resume-match" type="button">Resume match</button>
+    <button class="secondary-btn" id="btn-pause-leave" type="button">Leave match</button>
+  </div>
+</div>
+
 <!-- Countdown Overlay -->
 <div class="countdown-overlay hidden" id="countdown-overlay">
   <div class="countdown-num" id="countdown-num">3</div>
@@ -1354,6 +1365,7 @@
   const timerPill = $('timer-pill');
   const setupModal = $('setup-modal');
   const winModal = $('win-modal');
+  const pauseModal = $('pause-modal');
   const countdownOverlay = $('countdown-overlay');
   const countdownNum = $('countdown-num');
   let onlineContext = null;
@@ -1361,6 +1373,75 @@
   let computerMode = false;
   let computerTurnId = null;
   let liveSettingsBackup = null;
+  let backPausedMatch = false;
+  let backPausedCountdown = false;
+
+  function showPauseMenu() {
+    if (state.finished || winModal.classList.contains('hidden') === false) return;
+    if (!state.running && state.countdownId === null) {
+      $('home-modal').classList.remove('hidden');
+      return;
+    }
+
+    backPausedMatch = true;
+    backPausedCountdown = !state.running && state.countdownId !== null;
+    if (!onlineContext) {
+      state.running = false;
+      clearInterval(state.timerId);
+      state.timerId = null;
+      if (backPausedCountdown) {
+        clearInterval(state.countdownId);
+        state.countdownId = null;
+        countdownOverlay.classList.add('hidden');
+      }
+      $('pause-title').textContent = 'Match paused';
+      $('pause-mode-note').textContent = 'The match is paused. Resume when you’re ready, or leave to choose another mode.';
+      $('btn-pause-leave').textContent = 'Leave match';
+    } else {
+      $('pause-title').textContent = 'Match menu';
+      $('pause-mode-note').textContent = 'Online play continues while this menu is open. Return to the room or resume the match.';
+      $('btn-pause-leave').textContent = 'Return to room';
+    }
+    pauseModal.classList.remove('hidden');
+  }
+
+  function resumeFromPauseMenu() {
+    pauseModal.classList.add('hidden');
+    if (backPausedMatch && !onlineContext) {
+      if (backPausedCountdown) {
+        runCountdown();
+      } else {
+        state.running = true;
+        startTimer();
+        scheduleComputerTurn();
+        publishOnlineState();
+      }
+    }
+    backPausedMatch = false;
+    backPausedCountdown = false;
+  }
+
+  function handleAppBack() {
+    if (!pauseModal.classList.contains('hidden')) {
+      resumeFromPauseMenu();
+      return;
+    }
+    if (!setupModal.classList.contains('hidden')) {
+      if (!$('btn-cancel-timer-edit').hidden) {
+        $('btn-cancel-timer-edit').click();
+      } else {
+        setupModal.classList.add('hidden');
+        $('home-modal').classList.remove('hidden');
+      }
+      return;
+    }
+    if (!winModal.classList.contains('hidden')) return;
+    if (!$('home-modal').classList.contains('hidden')) {
+      if (state.running || state.countdownId !== null) $('home-modal').classList.add('hidden');
+      return;
+    }
+    showPauseMenu();
+  }
 
   function getOnlineSnapshot(includeAnswers = false) {
     const snapshotTeam = team => ({
@@ -2122,6 +2203,21 @@
     $('btn-cancel-timer-edit').hidden = true;
     $('btn-apply-live-timer').hidden = true;
   });
+  $('btn-resume-match').addEventListener('click', resumeFromPauseMenu);
+  $('btn-pause-leave').addEventListener('click', () => {
+    pauseModal.classList.add('hidden');
+    backPausedMatch = false;
+    backPausedCountdown = false;
+    if (!onlineContext) {
+      state.running = false;
+      clearInterval(state.timerId);
+      state.timerId = null;
+      clearInterval(state.countdownId);
+      state.countdownId = null;
+      countdownOverlay.classList.add('hidden');
+    }
+    $('home-modal').classList.remove('hidden');
+  });
   $('btn-win-setup').addEventListener('click', () => {
     winModal.classList.add('hidden');
     if (onlineContext) {
@@ -2153,6 +2249,12 @@
       startMatch();
     }
   };
+
+  history.pushState({ tugOfWarApp: true }, '', window.location.href);
+  window.addEventListener('popstate', () => {
+    handleAppBack();
+    history.pushState({ tugOfWarApp: true }, '', window.location.href);
+  });
 })();
 </script>
 <script type="module" src="./src/online.js"></script>
