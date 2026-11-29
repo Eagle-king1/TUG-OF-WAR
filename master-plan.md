@@ -221,9 +221,9 @@ The Firebase web API key and app identifiers are public client configuration aft
 - Baseline V1 verification passed: 6 browser tests, the two-browser emulator flow, 3 database authorization tests, production build, and dependency audit (0 vulnerabilities). V1.1 adds focused tests for the new features.
 - GitHub Actions now runs local browser tests, emulator-backed multiplayer/rules tests, dependency audit, and the production build before deployment.
 - V1 frontend source and corrected Firebase client configuration are deployed to GitHub Pages by successful workflow run `46160078753`.
-- The owner applied the production Realtime Database rules. A live two-browser smoke test passed: guest sign-in, private room create/join, ready-up, synchronized answers, and host refresh recovery.
+- Production Realtime Database rules were updated for custom duration and deployed after emulator verification. A live two-browser smoke test passed for guest sign-in, private room create/join, shared custom timing, synchronized answers, and host refresh recovery.
 - The production `VITE_FIREBASE_DATABASE_URL` build guard prevents deploying a bare Firebase domain instead of the full database-instance URL.
-- V1.0.0 remains tagged as the baseline release. V1.1.0 adds the requested play modes, share action, and timers; exact dependencies and application version are pinned. V2 multi-member teams remain deferred.
+- V1.0.0 remains tagged as the baseline release. V1.1.0 is deployed and live-smoke-tested with the requested play modes, share action, and timers; exact dependencies and application version are pinned. V2 multi-member teams remain deferred.
 - Sprint 5 is partial: host refresh/reconnect is implemented; rematches and match history are not.
 - Sprint 6's V1 release checks are complete; extended operational hardening and post-launch monitoring remain ongoing responsibilities.
 - Version 1.1 adds same-device local play, an automated computer opponent, app sharing, and synchronized online timing choices (1 minute, 2 minutes, custom 1–180 minutes, or infinity). Updated Realtime Database rules were deployed after emulator validation.
