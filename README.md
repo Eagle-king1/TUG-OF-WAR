@@ -2,7 +2,7 @@
 
 A two-team arithmetic game with local play and casual online matches. The production entry point is `index.html`; `ai_studio_code.html` remains as a compatibility entry point.
 
-The current verified release is version **1.1.0**.
+The current deployed release is **1.2.3**. Version 2 multi-member online play is implemented and verified locally, but has not been deployed.
 
 ## Run locally
 
@@ -35,20 +35,21 @@ Use **Share this game** to share the site URL. In a room, **Copy invite link** s
 
 On phones, browser Back/swipe navigates within the app instead of closing it. During a local match it opens a pause menu; online matches continue while the menu is open so both players stay synchronized.
 
-## V1 online flow
+## Online rooms and teams
 
 1. A guest display name is prefilled automatically; edit it if you prefer, then continue. Firebase Anonymous Auth creates and restores the browser's guest identity and saved name.
 2. Create a private room and share its code/link, or enter a friend's code.
-3. Both players ready up in the lobby; the host starts a one-player-per-team match.
-4. The host chooses the shared time limit. Answers and match progress synchronize live. A host refresh can recover the match from its private state snapshot.
+3. In a V2 room, choose a team with an available slot (up to three players per team); full teams cannot be selected. V1 rooms remain supported with their original one-player-per-team seats.
+4. Every player readies up; the host starts after both teams have at least one ready player. Each online player answers their own question on their device. Correct answers contribute to their shared team score.
+5. The host chooses the shared time limit. Answers and match progress synchronize live. A host refresh can recover the match from its private state snapshot.
 
 Anonymous identities are tied to the browser and cannot be recovered on another device. Local play remains available without Firebase configuration.
 
-Room codes are four digits and code-only by design. That means only 10,000 possible codes, and Firebase Spark has no server-side rate limiting here; codes can be guessed. Use this only for casual play, and do not share sensitive information in rooms.
+Room codes are four digits and code-only by design. That means only 10,000 possible codes, and Firebase Spark has no server-side rate limiting here; codes can be guessed. Use this only for casual play, and do not share sensitive information in rooms. The host coordinates online play, so matches are not cheat-proof or suitable for ranked play.
 
 Online matches are **casual and host-coordinated**, not cheat-proof: on Firebase Spark, one player's browser coordinates shared match state. Do not use this architecture for ranked/competitive play or represent it as server-authoritative. Cloud Functions require Firebase Blaze; a trusted server would be needed for competitive integrity.
 
-The Firebase Realtime Database emulator is configured by `firebase.json` and `database.rules.json`. `npm run test:online` starts the Auth and Database emulators, runs the two-browser flow and authorization-rule tests, then shuts them down. Rules should be tested locally before applying them to a live project.
+The Firebase Realtime Database emulator is configured by `firebase.json` and `database.rules.json`. `npm run test:online` starts the Auth and Database emulators, runs multi-browser flows and authorization-rule tests, then shuts them down. Rules should be tested locally before applying them to a live project.
 
 After authenticating Firebase CLI with an account that has access to the project, apply the tested rules with:
 
@@ -81,4 +82,4 @@ The GitHub Actions workflow in `.github/workflows/deploy-pages.yml` runs local b
 
 The repository owner must enable **Settings → Pages → Build and deployment → GitHub Actions**. The workflow also needs the six required Actions secrets above. V1 is deployed and has passed a live two-browser smoke test at [the GitHub Pages site](https://eagle-king1.github.io/TUG-OF-WAR/).
 
-See [master-plan.md](./master-plan.md) for milestones, Spark limitations, release gates, and deferred V2 team rules. See [notes.md](./notes.md) for observations and architecture decisions.
+See [master-plan.md](./master-plan.md) for milestones, Spark limitations, release gates, and the V2 team rules. See [notes.md](./notes.md) for architecture decisions.

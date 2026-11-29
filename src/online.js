@@ -26,6 +26,8 @@ const config = window.__TUG_OF_WAR_FIREBASE_CONFIG__;
 const roomCodePattern = /^\d{4}$/;
 const roomLifetimeMs = 3 * 60 * 60 * 1000;
 const savedRoomKey = 'tug-of-war-room';
+const teamKeys = ['blue', 'red'];
+const teamCapacity = 3;
 
 function makeDefaultDisplayName() {
   const randomValue = new Uint16Array(1);
@@ -41,7 +43,7 @@ let currentUser = null;
 let currentName = '';
 let room = null;
 let roomUnsubscribers = [];
-let guestActionUnsubscribe = null;
+let hostActionUnsubscribers = new Map();
 let joiningRoom = false;
 let pendingInviteCode = new URLSearchParams(window.location.search).get('room')?.toUpperCase() ?? null;
 
@@ -55,7 +57,8 @@ function readSavedRoom() {
   if (!value) return null;
   try {
     const savedRoom = JSON.parse(value);
-    return roomCodePattern.test(savedRoom.code) && ['blue', 'red'].includes(savedRoom.seat)
+    return roomCodePattern.test(savedRoom.code)
+      && (['blue', 'red'].includes(savedRoom.seat) || teamKeys.includes(savedRoom.team))
       ? savedRoom
       : null;
   } catch {
@@ -98,11 +101,15 @@ function roomPath(child = '') {
   return `rooms/${room.code}${child ? `/${child}` : ''}`;
 }
 
+function membersPath(code, schemaVersion) {
+  return `rooms/${code}/${schemaVersion >= 2 ? 'members' : 'players'}`;
+}
+
 function stopRoomListeners() {
   roomUnsubscribers.forEach(unsubscribe => unsubscribe());
   roomUnsubscribers = [];
-  guestActionUnsubscribe?.();
-  guestActionUnsubscribe = null;
+  hostActionUnsubscribers.forEach(unsubscribe => unsubscribe());
+  hostActionUnsubscribers.clear();
 }
 
 function clearRoom() {
@@ -142,7 +149,7 @@ function renderRoster() {
   roster.replaceChildren();
 
   Object.entries(room.players ?? {})
-    .sort(([, a], [, b]) => a.team - b.team)
+    .sort(([, a], [, b]) => a.team - b.team || a.slot - b.slot)
     .forEach(([uid, player]) => {
       const row = document.createElement('div');
       row.className = 'room-player';
@@ -155,59 +162,117 @@ function renderRoster() {
     });
 
   const players = Object.values(room.players ?? {});
-  const allReady = players.length === 2 && players.every(player => player.ready);
+  const bluePlayers = players.filter(player => player.team === 1);
+  const redPlayers = players.filter(player => player.team === 2);
+  const allReady = bluePlayers.length > 0 && redPlayers.length > 0 && players.every(player => player.ready);
   const inLobby = room.meta?.status === 'lobby';
-  const currentPlayer = room.players?.[room.seat];
+  const currentPlayer = room.players?.[currentUser?.uid];
   $('btn-ready').textContent = currentPlayer?.ready ? 'Ready ✓' : "I'm ready";
   $('btn-ready').disabled = !inLobby;
   $('btn-start-online').hidden = !room.isHost || !inLobby;
   $('btn-start-online').disabled = !allReady;
   $('btn-return-match').hidden = inLobby;
+  $('btn-change-team').hidden = room.schemaVersion < 2 || room.isHost || !inLobby;
   $('btn-leave-room').disabled = false;
+  renderArenaRoster(players);
 
   if (room.meta?.status === 'playing') {
     $('lobby-guidance').textContent = 'The match is live. Return to it whenever you are ready.';
   } else if (room.meta?.status === 'finished') {
     $('lobby-guidance').textContent = 'This match has ended. Leave the room to start a new one.';
-  } else if (players.length < 2) {
-    $('lobby-guidance').textContent = 'Share the invite code; one more player can join.';
+  } else if (!bluePlayers.length || !redPlayers.length) {
+    $('lobby-guidance').textContent = 'Both teams need at least one player. Share the invite code to fill the other team.';
   } else if (allReady) {
     $('lobby-guidance').textContent = room.isHost
-      ? 'Both players are ready. You can start the match.'
-      : 'Both players are ready. Waiting for the host to start.';
+      ? 'Both teams are ready. You can start the match.'
+      : 'Both teams are ready. Waiting for the host to start.';
   } else {
-    $('lobby-guidance').textContent = 'Both players need to be ready before the host can start.';
+    $('lobby-guidance').textContent = 'Every player needs to be ready before the host can start.';
   }
+}
+
+function normalizePlayers(rawPlayers, schemaVersion) {
+  const normalized = {};
+  if (schemaVersion >= 2) {
+    teamKeys.forEach((teamKey, teamIndex) => {
+      Object.entries(rawPlayers?.[teamKey] ?? {}).forEach(([slot, player]) => {
+        if (!player?.uid) return;
+        normalized[player.uid] = {
+          ...player,
+          team: teamIndex + 1,
+          teamKey,
+          slot: Number(slot)
+        };
+      });
+    });
+    return normalized;
+  }
+
+  teamKeys.forEach((teamKey, teamIndex) => {
+    const player = rawPlayers?.[teamKey];
+    if (!player?.uid) return;
+    normalized[player.uid] = {
+      ...player,
+      team: teamIndex + 1,
+      teamKey,
+      slot: 1
+    };
+  });
+  return normalized;
+}
+
+function renderArenaRoster(players) {
+  [1, 2].forEach(team => {
+    const roster = $(`online-roster-${team}`);
+    const members = players.filter(player => player.team === team);
+    roster.hidden = !room;
+    roster.replaceChildren();
+    members.forEach(player => {
+      const row = document.createElement('div');
+      row.className = `online-team-member${player.uid === currentUser?.uid ? ' current-player' : ''}`;
+      const name = document.createElement('span');
+      name.textContent = player.displayName;
+      const ready = document.createElement('span');
+      ready.textContent = player.ready ? 'Ready' : 'Waiting';
+      row.append(name, ready);
+      roster.append(row);
+    });
+  });
 }
 
 function attachHostActionListener(players) {
   if (!room?.isHost) return;
-  const guestUid = Object.values(players).find(player => player.uid !== currentUser.uid)?.uid;
-  if (guestUid === room.actionListenerUid) return;
-  guestActionUnsubscribe?.();
-  room.actionListenerUid = guestUid;
-  if (!guestUid) return;
-
-  guestActionUnsubscribe = onChildAdded(
-    ref(database, roomPath(`actions/${guestUid}`)),
-    snapshot => {
-      void (async () => {
-        const action = snapshot.val();
-        await remove(snapshot.ref);
-        if (room?.meta?.status !== 'playing') return;
-        const accepted = window.TugOfWar.applyRemoteAnswer(action.answer, action.questionId);
-        if (!accepted) showStatus('An outdated answer was ignored.', 'error');
-      })().catch(error => {
-        showStatus(friendlyError(error, 'Could not process the other player’s answer.'), 'error');
-      });
-    },
-    error => showStatus(friendlyError(error, 'Could not receive player actions.'), 'error')
-  );
+  const activeUids = new Set(Object.keys(players).filter(uid => uid !== currentUser.uid));
+  hostActionUnsubscribers.forEach((unsubscribe, uid) => {
+    if (!activeUids.has(uid)) {
+      unsubscribe();
+      hostActionUnsubscribers.delete(uid);
+    }
+  });
+  activeUids.forEach(uid => {
+    if (hostActionUnsubscribers.has(uid)) return;
+    const unsubscribe = onChildAdded(
+      ref(database, roomPath(`actions/${uid}`)),
+      snapshot => {
+        void (async () => {
+          const action = snapshot.val();
+          await remove(snapshot.ref);
+          if (room?.meta?.status !== 'playing') return;
+          const accepted = window.TugOfWar.applyRemoteAnswer(uid, action.answer, action.questionId);
+          if (!accepted) showStatus('An outdated answer was ignored.', 'error');
+        })().catch(error => {
+          showStatus(friendlyError(error, 'Could not process a player’s answer.'), 'error');
+        });
+      },
+      error => showStatus(friendlyError(error, 'Could not receive player actions.'), 'error')
+    );
+    hostActionUnsubscribers.set(uid, unsubscribe);
+  });
 }
 
 function listenToRoom() {
   const metaRef = ref(database, roomPath('meta'));
-  const playersRef = ref(database, roomPath('players'));
+  const playersRef = ref(database, membersPath(room.code, room.schemaVersion));
   const matchRef = ref(database, roomPath('match'));
 
   roomUnsubscribers.push(onValue(metaRef, snapshot => {
@@ -223,13 +288,16 @@ function listenToRoom() {
 
   roomUnsubscribers.push(onValue(playersRef, snapshot => {
     const previousPlayers = room.players;
-    const nextPlayers = snapshot.val() ?? {};
-    const guestLeftMatch = room.isHost && ['playing', 'finished'].includes(room.meta?.status)
-      && previousPlayers.red && !nextPlayers.red;
+    const nextPlayers = normalizePlayers(snapshot.val() ?? {}, room.schemaVersion);
+    const departedPlayers = Object.keys(previousPlayers).filter(uid => !nextPlayers[uid]);
     room.players = nextPlayers;
     renderRoster();
     attachHostActionListener(room.players);
-    if (guestLeftMatch) {
+    if (room.isHost && room.meta?.status === 'playing') {
+      departedPlayers.filter(uid => uid !== currentUser.uid).forEach(uid => {
+        window.TugOfWar.removeOnlinePlayer(uid, Object.values(nextPlayers));
+      });
+    } else if (room.isHost && room.meta?.status === 'finished' && departedPlayers.length) {
       void closeRoomAfterGuestLeaves();
     }
   }, error => showStatus(friendlyError(error, 'Could not read the room roster.'), 'error')));
@@ -279,7 +347,7 @@ async function persistMatch(snapshot, privateSnapshot) {
 
 async function sendAnswer({ answer, questionId }) {
   if (!room || room.isHost || room.meta?.status !== 'playing') {
-    window.TugOfWar.clearPendingAnswer(2);
+    window.TugOfWar.clearPendingAnswer(currentUser?.uid);
     showStatus('The room is not accepting answers right now.', 'error');
     return;
   }
@@ -290,45 +358,88 @@ async function sendAnswer({ answer, questionId }) {
       createdAt: Date.now()
     });
   } catch (error) {
-    window.TugOfWar.clearPendingAnswer(2);
+    window.TugOfWar.clearPendingAnswer(currentUser?.uid);
     showStatus(friendlyError(error, 'Could not submit your answer.'), 'error');
   }
 }
 
-async function joinRoomSession(code, isHost, isRestore = false) {
+async function joinRoomSession(code, isHost, isRestore = false, chosenTeam = null) {
   if (joiningRoom) return;
   joiningRoom = true;
-  const seat = isHost ? 'blue' : 'red';
-  const playerRef = ref(database, `rooms/${code}/players/${seat}`);
-  const player = {
-    uid: currentUser.uid,
-    displayName: currentName,
-    team: isHost ? 1 : 2,
-    ready: false,
-    joinedAt: Date.now()
-  };
-
   try {
-    try {
-      await set(playerRef, player);
-    } catch (joinError) {
-      const previousSnapshot = await get(playerRef).catch(() => null);
-      if (!previousSnapshot?.exists() || previousSnapshot.val().uid !== currentUser.uid) throw joinError;
-      const existingMeta = await get(ref(database, `rooms/${code}/meta`));
-      if (existingMeta.val()?.status === 'lobby') {
-        await set(playerRef, {
-          ...previousSnapshot.val(),
-          displayName: currentName,
-          ready: false
-        });
-      }
-    }
-
     const metaSnapshot = await get(ref(database, `rooms/${code}/meta`));
     if (!metaSnapshot.exists()) throw new Error('Room no longer exists.');
     const meta = metaSnapshot.val();
+    const schemaVersion = meta.schemaVersion ?? 1;
     if (meta.expiresAt <= Date.now()) throw new Error('This room has expired.');
-    if (meta.status !== 'lobby' && !isHost) {
+    if (meta.status !== 'lobby' && !isHost && !isRestore) throw new Error('This match has already started.');
+
+    let teamKey;
+    let slot;
+    let playerRef;
+    let seat;
+    if (schemaVersion >= 2) {
+      const currentPlayersSnapshot = isRestore
+        ? await get(ref(database, membersPath(code, schemaVersion)))
+        : null;
+      const currentPlayers = normalizePlayers(currentPlayersSnapshot?.val() ?? {}, schemaVersion);
+      const existingPlayer = currentPlayers[currentUser.uid];
+      if (existingPlayer) {
+        teamKey = existingPlayer.teamKey;
+        slot = existingPlayer.slot;
+      } else {
+        if (meta.status !== 'lobby') throw new Error('This match has already started.');
+        teamKey = isHost ? 'blue' : chosenTeam;
+        if (!teamKeys.includes(teamKey)) throw new Error('Choose a team before joining.');
+        const availabilitySnapshot = await get(ref(database, `rooms/${code}/availability/${teamKey}`));
+        const occupied = availabilitySnapshot.val() ?? {};
+        slot = [1, 2, 3].find(candidate => occupied[candidate] !== true);
+        if (!slot) throw new Error('That team is full. Choose a team with an open place.');
+      }
+      seat = `${teamKey}/${slot}`;
+      playerRef = ref(database, `${membersPath(code, schemaVersion)}/${seat}`);
+      if (!existingPlayer) {
+        await set(playerRef, {
+          uid: currentUser.uid,
+          displayName: currentName,
+          team: teamKey === 'blue' ? 1 : 2,
+          ready: false,
+          joinedAt: Date.now()
+        });
+        try {
+          await set(ref(database, `rooms/${code}/availability/${seat}`), true);
+        } catch (error) {
+          await remove(playerRef);
+          throw error;
+        }
+      } else if (meta.status === 'lobby') {
+        await update(playerRef, { displayName: currentName, ready: existingPlayer.ready ?? false });
+      }
+    } else {
+      seat = isHost ? 'blue' : 'red';
+      teamKey = seat;
+      slot = 1;
+      playerRef = ref(database, `rooms/${code}/players/${seat}`);
+      const player = {
+        uid: currentUser.uid,
+        displayName: currentName,
+        team: isHost ? 1 : 2,
+        ready: false,
+        joinedAt: Date.now()
+      };
+      try {
+        await set(playerRef, player);
+      } catch (joinError) {
+        const previousSnapshot = await get(playerRef).catch(() => null);
+        if (!previousSnapshot?.exists() || previousSnapshot.val().uid !== currentUser.uid) throw joinError;
+        if (meta.status === 'lobby') {
+          await set(playerRef, { ...previousSnapshot.val(), displayName: currentName, ready: false });
+        }
+      }
+    }
+
+    const isRoomHost = meta.hostUid === currentUser.uid;
+    if (meta.status !== 'lobby' && !isRoomHost) {
       const currentPlayerSnapshot = await get(playerRef);
       if (!currentPlayerSnapshot.exists()) throw new Error('This match has already started.');
     }
@@ -338,15 +449,20 @@ async function joinRoomSession(code, isHost, isRestore = false) {
       code,
       meta,
       players: {},
-      isHost: meta.hostUid === currentUser.uid,
-      team: meta.hostUid === currentUser.uid ? 1 : 2,
-      seat: meta.hostUid === currentUser.uid ? 'blue' : 'red',
+      schemaVersion,
+      isHost: isRoomHost,
+      team: teamKey === 'blue' ? 1 : 2,
+      teamKey,
+      slot,
+      seat,
       startedLocally: false,
       restoreStarted: false
     };
-    localStorage.setItem(savedRoomKey, JSON.stringify({ code, seat: room.seat }));
+    localStorage.setItem(savedRoomKey, JSON.stringify({ code, seat, team: teamKey, slot }));
     $('room-code-display').textContent = code;
     $('room-code-input').value = code;
+    $('team-choice-panel').hidden = true;
+    $('btn-join-room').textContent = 'Check room';
     $('room-panel').hidden = false;
     $('room-actions').hidden = true;
     $('account-form').hidden = true;
@@ -355,13 +471,15 @@ async function joinRoomSession(code, isHost, isRestore = false) {
 
     window.TugOfWar.setOnlineContext({
       team: room.team,
+      playerId: currentUser.uid,
       isHost: room.isHost,
+      players: Object.values(normalizePlayers((await get(ref(database, membersPath(code, schemaVersion)))).val() ?? {}, schemaVersion)),
       sendAnswer,
       onStateChange: persistMatch,
       onDurationChange: setRoomDuration
     });
     listenToRoom();
-    showStatus(isRestore ? 'Previous room restored.' : room.isHost ? 'Room created. Share the code with one player.' : 'You joined the room.', 'success');
+    showStatus(isRestore ? 'Previous room restored.' : room.isHost ? 'Room created. Share the code with up to five players.' : 'You joined the room.', 'success');
     history.replaceState(null, '', `${window.location.pathname}${window.location.hash}`);
   } finally {
     joiningRoom = false;
@@ -379,6 +497,7 @@ async function createRoom() {
     try {
       await set(ref(database, `rooms/${code}/meta`), {
         hostUid: currentUser.uid,
+        schemaVersion: 2,
         status: 'lobby',
         createdAt: now,
         expiresAt: now + roomLifetimeMs,
@@ -388,13 +507,13 @@ async function createRoom() {
       if (error?.code === 'PERMISSION_DENIED' || error?.code === 'permission-denied') continue;
       throw error;
     }
-    await joinRoomSession(code, true);
+    await joinRoomSession(code, true, false, 'blue');
     return;
   }
   throw new Error('Could not reserve a unique four-digit room code. Please try again.');
 }
 
-async function joinRoom() {
+async function joinRoom(teamChoice = null, autoSelect = false) {
   if (!currentUser || !currentName) {
     showStatus('Continue as a guest before joining a room.', 'error');
     return;
@@ -404,14 +523,44 @@ async function joinRoom() {
     showStatus('Enter a valid four-digit room code.', 'error');
     return;
   }
-  await joinRoomSession(code, false);
+  if (teamChoice) {
+    await joinRoomSession(code, false, false, teamChoice);
+    return;
+  }
+  const metaSnapshot = await get(ref(database, `rooms/${code}/meta`));
+  if (!metaSnapshot.exists()) throw new Error('Room no longer exists.');
+  const meta = metaSnapshot.val();
+  if ((meta.schemaVersion ?? 1) < 2) {
+    await joinRoomSession(code, false);
+    return;
+  }
+  if (meta.status !== 'lobby') throw new Error('This match has already started.');
+  const availabilitySnapshot = await get(ref(database, `rooms/${code}/availability`));
+  const availability = availabilitySnapshot.val() ?? {};
+  const openTeams = teamKeys.filter(team => [1, 2, 3].some(slot => availability[team]?.[slot] !== true));
+  if (!openTeams.length) throw new Error('Both teams are full. This room cannot accept more players.');
+  const select = $('join-team-select');
+  [...select.options].forEach(option => {
+    const team = option.value;
+    const count = [1, 2, 3].filter(slot => availability[team]?.[slot] === true).length;
+    option.disabled = count >= teamCapacity;
+    option.textContent = `${team === 'blue' ? 'Blue' : 'Red'} · ${count}/${teamCapacity}`;
+  });
+  select.value = openTeams.includes('blue') ? 'blue' : 'red';
+  if (autoSelect) {
+    await joinRoomSession(code, false, false, select.value);
+    return;
+  }
+  $('team-choice-panel').hidden = false;
+  $('btn-join-room').textContent = 'Check another code';
+  showStatus('Choose a team with an open place.', 'success');
 }
 
 async function toggleReady() {
   if (!room || room.meta.status !== 'lobby') return;
-  const currentPlayer = room.players[room.seat];
+  const currentPlayer = room.players[currentUser.uid];
   try {
-    await update(ref(database, roomPath(`players/${room.seat}`)), {
+    await update(ref(database, `${membersPath(room.code, room.schemaVersion)}/${room.seat}`), {
       ready: !currentPlayer?.ready
     });
     showStatus('Your readiness was updated.', 'success');
@@ -423,19 +572,18 @@ async function toggleReady() {
 async function startOnlineMatch() {
   if (!room?.isHost) return;
   const players = Object.values(room.players ?? {});
-  if (!room.players.blue || !room.players.red || players.some(player => !player.ready)) {
-    showStatus('Wait until both players are ready.', 'error');
+  if (!players.some(player => player.team === 1) || !players.some(player => player.team === 2)
+    || players.some(player => !player.ready)) {
+    showStatus('Both teams must have a ready player, and every joined player must be ready.', 'error');
     return;
   }
-  const blueName = room.players.blue.displayName;
-  const redName = room.players.red.displayName;
   room.startedLocally = true;
   try {
     await update(ref(database, roomPath('meta')), { status: 'playing' });
     room.meta.status = 'playing';
     renderRoster();
     hideHome();
-    window.TugOfWar.startOnlineMatch(blueName, redName, room.meta.duration ?? 60);
+    window.TugOfWar.startOnlineMatch(players, room.meta.duration ?? 60);
   } catch (error) {
     room.startedLocally = false;
     showStatus(friendlyError(error, 'Could not start the match.'), 'error');
@@ -517,12 +665,31 @@ async function leaveRoom() {
       await remove(ref(database, `hostStates/${activeRoom.code}`));
       await remove(roomRef);
     } else {
-      await remove(ref(database, `rooms/${activeRoom.code}/players/${activeRoom.seat}`));
+      if (activeRoom.schemaVersion >= 2 && activeRoom.meta.status === 'lobby') {
+        await remove(ref(database, `rooms/${activeRoom.code}/availability/${activeRoom.seat}`));
+      }
+      await remove(ref(database, `${membersPath(activeRoom.code, activeRoom.schemaVersion)}/${activeRoom.seat}`));
     }
     clearRoom();
     showStatus('You left the room.', 'success');
   } catch (error) {
     showStatus(friendlyError(error, 'Could not leave the room.'), 'error');
+  }
+}
+
+async function changeTeam() {
+  if (!room || room.schemaVersion < 2 || room.isHost || room.meta.status !== 'lobby') return;
+  const activeRoom = room;
+  try {
+    await remove(ref(database, `rooms/${activeRoom.code}/availability/${activeRoom.seat}`));
+    await remove(ref(database, `${membersPath(activeRoom.code, activeRoom.schemaVersion)}/${activeRoom.seat}`));
+    const code = activeRoom.code;
+    clearRoom();
+    $('room-code-input').value = code;
+    showStatus('Choose another team with an open place.');
+    await joinRoom();
+  } catch (error) {
+    showStatus(friendlyError(error, 'Could not change teams.'), 'error');
   }
 }
 
@@ -543,7 +710,7 @@ async function closeRoomAfterGuestLeaves() {
     await remove(ref(database, `hostStates/${code}`));
     await remove(ref(database, `rooms/${code}`));
     if (room === activeRoom) clearRoom();
-    showStatus('The other player left. The room has been closed.', 'success');
+    showStatus('A player left the finished match. The room has been closed.', 'success');
   } catch (error) {
     activeRoom.closing = false;
     showStatus(friendlyError(error, 'Could not close the room after the other player left.'), 'error');
@@ -577,7 +744,7 @@ async function joinInviteIfPresent() {
   const code = pendingInviteCode;
   pendingInviteCode = null;
   $('room-code-input').value = code;
-  await joinRoom();
+  await joinRoom(null, true);
 }
 
 async function restoreSavedRoomIfPresent() {
@@ -629,6 +796,10 @@ $('btn-create-room').addEventListener('click', () => {
 $('btn-join-room').addEventListener('click', () => {
   joinRoom().catch(error => showStatus(friendlyError(error, 'Could not join that room.'), 'error'));
 });
+$('btn-confirm-team').addEventListener('click', () => {
+  joinRoom($('join-team-select').value)
+    .catch(error => showStatus(friendlyError(error, 'Could not join that team.'), 'error'));
+});
 $('btn-ready').addEventListener('click', toggleReady);
 $('btn-start-online').addEventListener('click', startOnlineMatch);
 $('btn-copy-invite').addEventListener('click', copyInviteLink);
@@ -636,6 +807,7 @@ $('btn-share-game').addEventListener('click', shareGame);
 $('online-duration').addEventListener('change', chooseRoomDuration);
 $('online-custom-minutes').addEventListener('change', saveCustomRoomDuration);
 $('btn-leave-room').addEventListener('click', leaveRoom);
+$('btn-change-team').addEventListener('click', changeTeam);
 $('btn-lobby').addEventListener('click', showHome);
 $('btn-return-match').addEventListener('click', hideHome);
 

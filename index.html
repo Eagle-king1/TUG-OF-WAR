@@ -3,6 +3,8 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<meta name="theme-color" content="#171816" />
+<link rel="icon" type="image/svg+xml" href="./logo.svg" />
 <title>Tug of War: Math Arena</title>
 <!-- FIREBASE_CONFIG -->
 <style>
@@ -75,18 +77,12 @@
     letter-spacing: -0.025em;
   }
 
-  .brand-badge {
-    height: 34px;
-    display: inline-flex;
-    align-items: center;
-    padding: 0 11px;
-    border-radius: 999px;
-    background: var(--ink);
-    color: #fff;
-    font-size: 0.68rem;
-    font-weight: 750;
-    text-transform: uppercase;
-    letter-spacing: 0.12em;
+  .brand-mark {
+    display: block;
+    width: 38px;
+    height: 38px;
+    flex: 0 0 auto;
+    border-radius: 12px;
   }
 
   .top-controls {
@@ -146,6 +142,26 @@
   }
   .team-panel.t1 { box-shadow: inset 0 3px 0 var(--t1), var(--shadow); }
   .team-panel.t2 { box-shadow: inset 0 3px 0 var(--t2), var(--shadow); }
+  .online-team-roster {
+    display: grid;
+    gap: 5px;
+    max-height: 100px;
+    overflow: auto;
+  }
+  .online-team-roster[hidden] { display: none; }
+  .online-team-member {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 5px 8px;
+    border-radius: 8px;
+    background: var(--surface-soft);
+    color: var(--muted);
+    font-size: 0.72rem;
+    font-weight: 650;
+  }
+  .online-team-member.current-player { color: var(--ink); background: #eeeee8; }
   .team-panel.cooldown { opacity: 0.58; }
 
   .team-header {
@@ -593,6 +609,18 @@
     outline: none;
   }
   .online-form input:focus { border-color: var(--ink); background: #fff; }
+  .online-form select {
+    width: 100%;
+    min-height: 46px;
+    padding: 11px 13px;
+    border: 1px solid var(--border);
+    border-radius: 11px;
+    background: var(--surface-soft);
+    color: var(--ink);
+    font: inherit;
+    font-weight: 650;
+  }
+  .team-choice-panel { display: grid; gap: 9px; }
   .online-actions {
     display: grid;
     grid-template-columns: 1fr 1fr;
@@ -712,7 +740,7 @@
   }
   .room-player small { color: var(--muted); }
   .keypad.online-disabled { opacity: 0.45; }
-  .keypad.online-hidden { display: none; }
+  .online-hidden { display: none !important; }
 
   .modal h2 {
     margin: 0;
@@ -901,9 +929,8 @@
 
   @media (max-width: 620px) {
     .topbar { min-height: 48px; gap: 4px; padding: 0 2px; }
-    .brand-badge { height: 30px; }
+    .brand-mark { width: 32px; height: 32px; border-radius: 10px; }
     .brand { min-width: 0; flex: 1 1 auto; gap: 5px; }
-    .brand-badge { padding: 0 8px; }
     .brand > span:last-child { display: none; }
     .top-controls { flex: 0 0 auto; gap: 4px; }
     .icon-btn { width: 40px; min-width: 40px; min-height: 40px; padding: 0; justify-content: center; }
@@ -929,7 +956,6 @@
     .online-actions { grid-template-columns: 1fr; }
   }
   @media (max-width: 360px) {
-    .brand-badge { font-size: 0.61rem; }
     .icon-btn { width: 38px; min-width: 38px; min-height: 38px; }
     .top-controls { gap: 3px; }
   }
@@ -943,7 +969,7 @@
   <!-- Header -->
   <header class="topbar">
     <div class="brand">
-      <span class="brand-badge">Arena</span>
+      <img class="brand-mark" src="./logo.svg" alt="" aria-hidden="true" />
       <span>Tug of War / Mathematics</span>
     </div>
     <div class="top-controls">
@@ -985,6 +1011,7 @@
         <div class="answer-display placeholder" id="ans-1">?</div>
       </div>
 
+      <div class="online-team-roster" id="online-roster-1" hidden></div>
       <div class="keypad" data-team="1">
         <button class="key" data-key="1">1</button>
         <button class="key" data-key="2">2</button>
@@ -1128,6 +1155,7 @@
         <div class="answer-display placeholder" id="ans-2">?</div>
       </div>
 
+      <div class="online-team-roster" id="online-roster-2" hidden></div>
       <div class="keypad" data-team="2">
         <button class="key" data-key="1">1</button>
         <button class="key" data-key="2">2</button>
@@ -1175,7 +1203,15 @@
       <label for="room-code-input">Join with a room code</label>
       <div class="online-actions">
         <input id="room-code-input" type="text" maxlength="4" inputmode="numeric" pattern="[0-9]{4}" autocomplete="off" spellcheck="false" placeholder="4-digit code" aria-label="Room code" />
-        <button class="secondary-btn" id="btn-join-room" type="button">Join room</button>
+        <button class="secondary-btn" id="btn-join-room" type="button">Check room</button>
+      </div>
+      <div id="team-choice-panel" class="team-choice-panel" hidden>
+        <label for="join-team-select">Choose a team with space</label>
+        <select id="join-team-select" aria-label="Choose a team">
+          <option value="blue">Blue · 0/3</option>
+          <option value="red">Red · 0/3</option>
+        </select>
+        <button class="primary-btn" id="btn-confirm-team" type="button">Join team</button>
       </div>
     </div>
 
@@ -1203,6 +1239,7 @@
       </div>
       <div class="online-actions">
         <button class="secondary-btn" id="btn-return-match" type="button" hidden>Return to match</button>
+        <button class="secondary-btn" id="btn-change-team" type="button" hidden>Change team</button>
         <button class="secondary-btn" id="btn-leave-room" type="button">Leave room</button>
       </div>
     </section>
@@ -1371,6 +1408,7 @@
     timerId: null,
     countdownId: null,
     ropePos: 0, // negative = Team 1 (left), positive = Team 2 (right)
+    players: {},
     teams: {
       1: { name: 'Team Blue', score: 0, streak: 0, bestStreak: 0, attempts: 0, correct: 0, input: '', question: null, locked: false },
       2: { name: 'Team Red',  score: 0, streak: 0, bestStreak: 0, attempts: 0, correct: 0, input: '', question: null, locked: false }
@@ -1491,6 +1529,22 @@
       ropePos: state.ropePos,
       winner: state.winner ?? -1,
       reason: state.endReason,
+      players: Object.fromEntries(Object.entries(state.players).map(([uid, player]) => [uid, {
+        uid,
+        displayName: player.displayName,
+        team: player.team,
+        ready: player.ready,
+        streak: player.streak,
+        bestStreak: player.bestStreak,
+        attempts: player.attempts,
+        correct: player.correct,
+        locked: player.locked,
+        question: player.question ? {
+          id: player.question.id,
+          text: player.question.text,
+          ...(includeAnswers ? { answer: player.question.answer } : {})
+        } : null
+      }])),
       teams: {
         1: snapshotTeam(state.teams[1]),
         2: snapshotTeam(state.teams[2])
@@ -1547,30 +1601,34 @@
   /* ---------------- RENDERING ---------------- */
   function renderTeam(t) {
     const team = state.teams[t];
+    const activePlayer = onlineContext?.team === t ? state.players[onlineContext.playerId] : null;
+    const question = onlineContext ? activePlayer?.question : team.question;
+    const input = onlineContext ? activePlayer?.input ?? '' : team.input;
+    const streak = onlineContext ? activePlayer?.streak ?? 0 : team.streak;
     $(`name-${t}`).textContent = team.name;
     $(`hud-name-${t}`).textContent = team.name;
     $(`score-${t}`).textContent = team.score;
     $(`pulls-${t}`).textContent = team.correct;
-    $(`q-${t}`).textContent = team.question ? team.question.text : '...';
+    $(`q-${t}`).textContent = question ? question.text : onlineContext ? 'Your teammate is playing' : '...';
 
     const ansEl = $(`ans-${t}`);
-    if (team.input === '') {
+    if (input === '') {
       ansEl.textContent = '?';
       ansEl.classList.add('placeholder');
     } else {
-      ansEl.textContent = team.input;
+      ansEl.textContent = input;
       ansEl.classList.remove('placeholder');
     }
 
     const streakEl = $(`streak-${t}`);
-    if (team.streak >= 2) {
+    if (streak >= 2) {
       streakEl.classList.add('active');
-      if (team.streak >= 3) {
+      if (streak >= 3) {
         streakEl.classList.add('power');
-        streakEl.textContent = `⚡ ${team.streak}x POWER`;
+        streakEl.textContent = `⚡ ${streak}x POWER`;
       } else {
         streakEl.classList.remove('power');
-        streakEl.textContent = `🔥 ${team.streak}`;
+        streakEl.textContent = `🔥 ${streak}`;
       }
     } else {
       streakEl.classList.remove('active', 'power');
@@ -1628,11 +1686,14 @@
   function handleKey(t, key) {
     if (!state.running) return;
     if (computerMode && t === 2) return;
+    if (onlineContext && t !== onlineContext.team) return;
     const team = state.teams[t];
-    if (team.locked) return;
+    const activePlayer = onlineContext ? state.players[onlineContext.playerId] : null;
+    if (onlineContext ? !activePlayer || activePlayer.locked : team.locked) return;
 
     if (key === 'clear') {
-      team.input = '';
+      if (activePlayer) activePlayer.input = '';
+      else team.input = '';
       sfx.clear();
       renderTeam(t);
       return;
@@ -1643,8 +1704,10 @@
       return;
     }
 
-    if (team.input.length < 4) {
-      team.input += key;
+    const input = activePlayer ? activePlayer.input : team.input;
+    if (input.length < 4) {
+      if (activePlayer) activePlayer.input += key;
+      else team.input += key;
       sfx.tap();
       renderTeam(t);
     }
@@ -1654,20 +1717,26 @@
     const team = state.teams[t];
     const ansEl = $(`ans-${t}`);
 
-    if (onlineContext && !onlineContext.isHost) {
-      if (team.input === '') {
+    if (onlineContext) {
+      const player = state.players[onlineContext.playerId];
+      if (!player || t !== onlineContext.team || player.locked) return;
+      if (player.input === '') {
         ansEl.classList.add('wrong');
         sfx.wrong();
         setTimeout(() => ansEl.classList.remove('wrong'), 360);
         return;
       }
 
-      const answer = Number(team.input);
-      const questionId = team.question?.id;
-      team.input = '';
-      team.locked = true;
-      renderTeam(t);
-      onlineContext.sendAnswer({ answer, questionId });
+      const answer = Number(player.input);
+      const questionId = player.question?.id;
+      player.input = '';
+      if (onlineContext.isHost) {
+        processOnlineAnswer(player.uid, answer, questionId);
+      } else {
+        player.locked = true;
+        renderTeam(t);
+        onlineContext.sendAnswer({ answer, questionId });
+      }
       return;
     }
 
@@ -1742,6 +1811,64 @@
     }
   }
 
+  function processOnlineAnswer(playerId, answer, questionId) {
+    const player = state.players[playerId];
+    if (!player || !state.running || player.locked || player.question?.id !== questionId) return false;
+    const teamId = player.team;
+    const team = state.teams[teamId];
+    player.attempts++;
+    team.attempts++;
+    const answerElement = $(`ans-${teamId}`);
+
+    if (Number(answer) === player.question.answer) {
+      player.correct++;
+      player.streak++;
+      player.bestStreak = Math.max(player.bestStreak, player.streak);
+      team.correct++;
+      team.streak = Math.max(team.streak, player.streak);
+      team.bestStreak = Math.max(team.bestStreak, player.bestStreak);
+      const power = player.streak >= 3 ? 2 : 1;
+      team.score += power * 10;
+      state.ropePos = Math.max(-MAX_ROPE, Math.min(MAX_ROPE, state.ropePos + (teamId === 1 ? -power : power)));
+      player.question = generateQuestion();
+      player.input = '';
+      player.locked = false;
+      team.question = player.question;
+      sfx.correct(player.streak);
+      answerElement.classList.add('correct');
+      setTimeout(() => answerElement.classList.remove('correct'), 240);
+      const badgeText = power === 2 ? '⚡ +2 POWER!' : '+1 PULL!';
+      const badgeColor = power === 2 ? '#f59e0b' : (teamId === 1 ? '#2563eb' : '#e11d48');
+      spawnBadge(teamId, badgeText, badgeColor);
+      renderTeam(teamId);
+      renderArena();
+      if (Math.abs(state.ropePos) >= MAX_ROPE) {
+        endMatch(teamId, 'Knockout Victory! Rope pulled past the line.');
+      } else {
+        publishOnlineState();
+      }
+      return true;
+    }
+
+    player.streak = 0;
+    player.input = '';
+    player.locked = true;
+    $(`panel-${teamId}`).classList.add('cooldown');
+    answerElement.classList.add('wrong');
+    sfx.wrong();
+    renderTeam(teamId);
+    publishOnlineState();
+    setTimeout(() => {
+      if (state.players[playerId]?.question?.id !== questionId) return;
+      player.locked = false;
+      $(`panel-${teamId}`).classList.remove('cooldown');
+      answerElement.classList.remove('wrong');
+      renderTeam(teamId);
+      publishOnlineState();
+    }, 450);
+    return true;
+  }
+
   function scheduleComputerTurn(delay = 1800 + Math.random() * 1700) {
     clearTimeout(computerTurnId);
     if (!computerMode || !state.running || state.finished) return;
@@ -1776,8 +1903,29 @@
         score: 0, streak: 0, bestStreak: 0, attempts: 0, correct: 0,
         input: '', locked: false, question: generateQuestion()
       });
-      renderTeam(t);
     });
+    state.players = onlineContext
+      ? Object.fromEntries((onlineContext.players ?? []).map(player => [player.uid, {
+        uid: player.uid,
+        displayName: player.displayName,
+        team: player.team,
+        ready: player.ready,
+        attempts: 0,
+        correct: 0,
+        streak: 0,
+        bestStreak: 0,
+        input: '',
+        locked: false,
+        question: generateQuestion()
+      }]))
+      : {};
+    if (onlineContext) {
+      [1, 2].forEach(teamId => {
+        const member = Object.values(state.players).find(player => player.team === teamId);
+        if (member) state.teams[teamId].question = member.question;
+      });
+    }
+    [1, 2].forEach(renderTeam);
 
     state.ropePos = 0;
     state.timeLeft = state.duration;
@@ -1889,6 +2037,24 @@
     state.timeLeft = snapshot.timeLeft;
     state.deadline = snapshot.deadline || null;
     state.ropePos = snapshot.ropePos;
+    const incomingPlayers = snapshot.players ?? Object.fromEntries((onlineContext.players ?? []).map(player => {
+      const team = snapshot.teams[player.team];
+      return [player.uid, {
+        ...player,
+        streak: team.streak,
+        bestStreak: team.bestStreak,
+        attempts: team.attempts,
+        correct: team.correct,
+        locked: false,
+        question: team.question ? { ...team.question, answer: null } : null
+      }];
+    }));
+    state.players = Object.fromEntries(Object.entries(incomingPlayers).map(([uid, player]) => [uid, {
+      ...player,
+      input: '',
+      question: player.question ? { ...player.question, answer: null } : null
+    }]));
+    onlineContext.players = Object.values(state.players);
     [1, 2].forEach(t => {
       const incoming = snapshot.teams[t];
       Object.assign(state.teams[t], {
@@ -1934,6 +2100,24 @@
     state.timeLeft = snapshot.timeLeft;
     state.deadline = snapshot.deadline || null;
     state.ropePos = snapshot.ropePos;
+    const incomingPlayers = snapshot.players ?? Object.fromEntries((onlineContext.players ?? []).map(player => {
+      const team = snapshot.teams[player.team];
+      return [player.uid, {
+        ...player,
+        streak: team.streak,
+        bestStreak: team.bestStreak,
+        attempts: team.attempts,
+        correct: team.correct,
+        locked: false,
+        question: team.question ? { ...team.question } : null
+      }];
+    }));
+    state.players = Object.fromEntries(Object.entries(incomingPlayers).map(([uid, player]) => [uid, {
+      ...player,
+      input: '',
+      question: player.question ? { ...player.question } : null
+    }]));
+    onlineContext.players = Object.values(state.players);
     [1, 2].forEach(t => {
       const incoming = snapshot.teams[t];
       Object.assign(state.teams[t], {
@@ -1969,12 +2153,9 @@
     }
   }
 
-  function applyRemoteAnswer(answer, questionId) {
-    const team = state.teams[2];
-    if (!onlineContext?.isHost || !state.running || team.question?.id !== questionId) return false;
-    team.input = String(answer);
-    submitAnswer(2);
-    return true;
+  function applyRemoteAnswer(playerId, answer, questionId) {
+    if (!onlineContext?.isHost) return false;
+    return processOnlineAnswer(playerId, answer, questionId);
   }
 
   function setOnlineContext(context) {
@@ -1985,21 +2166,26 @@
     $('win-actions').classList.add('single-action');
     $('btn-win-setup').textContent = 'Return to room';
     $('input-name-2').disabled = false;
-    $('setup-mode-note').textContent = 'Online match · one player per team.';
+    $('setup-mode-note').textContent = 'Online match · answer on your own device; correct answers pull for your team.';
     document.querySelectorAll('.keypad').forEach(pad => {
       const isPlayerPad = Number(pad.dataset.team) === onlineContext.team;
       pad.classList.toggle('online-disabled', !isPlayerPad);
       pad.classList.toggle('online-hidden', !isPlayerPad);
       pad.querySelectorAll('button').forEach(button => { button.disabled = !isPlayerPad; });
     });
+    document.querySelectorAll('.question-card').forEach((card, index) => {
+      card.classList.toggle('online-hidden', index + 1 !== onlineContext.team);
+    });
     $('btn-settings').disabled = !onlineContext.isHost;
     $('btn-settings').title = onlineContext.isHost ? 'Change match timer' : 'Only the host can change the match timer';
     $('btn-restart').disabled = !onlineContext.isHost;
   }
 
-  function clearPendingAnswer(teamId) {
-    state.teams[teamId].locked = false;
-    renderTeam(teamId);
+  function clearPendingAnswer(playerId) {
+    const player = state.players[playerId];
+    if (!player) return;
+    player.locked = false;
+    renderTeam(player.team);
   }
 
   function setLocalMode() {
@@ -2019,6 +2205,13 @@
       pad.classList.remove('online-hidden');
       pad.querySelectorAll('button').forEach(button => { button.disabled = false; });
     });
+    document.querySelectorAll('.question-card').forEach(card => card.classList.remove('online-hidden'));
+    [1, 2].forEach(team => {
+      const roster = $(`online-roster-${team}`);
+      roster.hidden = true;
+      roster.replaceChildren();
+    });
+    state.players = {};
   }
 
   function setComputerMode() {
@@ -2263,6 +2456,18 @@
     clearPendingAnswer,
     getOnlineSnapshot,
     restoreOnlineHostSnapshot,
+    removeOnlinePlayer(playerId, remainingPlayers) {
+      if (!onlineContext?.isHost || !state.players[playerId]) return;
+      const departed = state.players[playerId];
+      delete state.players[playerId];
+      onlineContext.players = remainingPlayers;
+      const teamStillHasPlayers = remainingPlayers.some(player => player.team === departed.team);
+      if (state.running && !teamStillHasPlayers) {
+        endMatch(departed.team === 1 ? 2 : 1, `${state.teams[departed.team].name} forfeited after its last player left.`);
+      } else {
+        publishOnlineState();
+      }
+    },
     setComputerMode,
     exitOnlineRoom() {
       clearInterval(state.timerId);
@@ -2281,10 +2486,11 @@
     },
     setLocalMode,
     setOnlineContext,
-    startOnlineMatch(blueName, redName, duration = 60) {
+    startOnlineMatch(players, duration = 60) {
       if (!onlineContext?.isHost) throw new Error('Only the room host can start the match.');
-      $('input-name-1').value = blueName;
-      $('input-name-2').value = redName;
+      onlineContext.players = players;
+      $('input-name-1').value = 'Blue Team';
+      $('input-name-2').value = 'Red Team';
       state.duration = duration;
       startMatch();
     }

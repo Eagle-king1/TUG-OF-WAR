@@ -51,6 +51,14 @@ async function selectOnlyOperation(page, operation) {
   }
 }
 
+test('app brand and browser tab use the game logo', async ({ page }) => {
+  await page.goto('./');
+  const logo = page.locator('.brand-mark');
+  await expect(logo).toBeVisible();
+  await expect(page.locator('link[rel="icon"]')).toHaveAttribute('href', './logo.svg');
+  await expect.poll(() => logo.evaluate(image => image.complete && image.naturalWidth > 0)).toBe(true);
+});
+
 test('setup, keypad feedback, scoring, streak power, knockout, rematch, and controls', async ({ page }) => {
   await openLocalGame(page);
   await expect(page.locator('#setup-modal')).toBeVisible();

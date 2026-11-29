@@ -171,3 +171,164 @@ test('only the room host can publish match state or remove player actions', asyn
   await assertSucceeds(remove(ref(host, `hostStates/${code}`)));
   await assertSucceeds(remove(ref(host, room)));
 });
+
+test('V2 rooms cap each team at three slots and only accept player-owned answers', async () => {
+  const host = environment.authenticatedContext('v2-host').database();
+  const blueTwo = environment.authenticatedContext('v2-blue-two').database();
+  const blueThree = environment.authenticatedContext('v2-blue-three').database();
+  const redOne = environment.authenticatedContext('v2-red-one').database();
+  const stranger = environment.authenticatedContext('v2-stranger').database();
+  const code = '2468';
+  const room = `rooms/${code}`;
+  const now = Date.now();
+
+  await assertSucceeds(set(ref(host, `${room}/meta`), {
+    hostUid: 'v2-host',
+    schemaVersion: 2,
+    status: 'lobby',
+    createdAt: now,
+    expiresAt: now + 60_000,
+    duration: 60
+  }));
+  await assertSucceeds(set(ref(host, `${room}/members/blue/1`), {
+    uid: 'v2-host',
+    displayName: 'Host',
+    team: 1,
+    ready: true,
+    joinedAt: now
+  }));
+  await assertSucceeds(set(ref(host, `${room}/availability/blue/1`), true));
+
+  await assertSucceeds(get(ref(blueTwo, `${room}/availability`)));
+  await assertFails(get(ref(stranger, room)));
+  await assertFails(get(ref(stranger, `hostStates/${code}`)));
+  await assertSucceeds(set(ref(blueTwo, `${room}/members/blue/2`), {
+    uid: 'v2-blue-two',
+    displayName: 'Blue Two',
+    team: 1,
+    ready: false,
+    joinedAt: now
+  }));
+  await assertSucceeds(set(ref(blueTwo, `${room}/availability/blue/2`), true));
+  await assertFails(set(ref(blueTwo, `${room}/members/red/1`), {
+    uid: 'v2-blue-two',
+    displayName: 'Blue Two',
+    team: 2,
+    ready: false,
+    joinedAt: now
+  }));
+  await assertSucceeds(set(ref(blueThree, `${room}/members/blue/3`), {
+    uid: 'v2-blue-three',
+    displayName: 'Blue Three',
+    team: 1,
+    ready: false,
+    joinedAt: now
+  }));
+  await assertSucceeds(set(ref(blueThree, `${room}/availability/blue/3`), true));
+  await assertFails(set(ref(blueThree, `${room}/members/blue/1`), {
+    uid: 'v2-blue-three',
+    displayName: 'Blue Three',
+    team: 1,
+    ready: false,
+    joinedAt: now
+  }));
+  await assertFails(set(ref(blueThree, `${room}/members/blue/4`), {
+    uid: 'v2-blue-three',
+    displayName: 'Blue Three',
+    team: 1,
+    ready: false,
+    joinedAt: now
+  }));
+  await assertSucceeds(set(ref(redOne, `${room}/members/red/1`), {
+    uid: 'v2-red-one',
+    displayName: 'Red One',
+    team: 2,
+    ready: false,
+    joinedAt: now
+  }));
+  await assertSucceeds(set(ref(redOne, `${room}/availability/red/1`), true));
+  await assertFails(update(ref(host, `${room}/meta`), { status: 'playing' }));
+
+  const match = {
+    status: 'countdown',
+    ops: ['+', '-'],
+    diff: 'medium',
+    duration: 60,
+    timeLeft: 60,
+    deadline: 0,
+    ropePos: 0,
+    winner: -1,
+    reason: '',
+    players: {
+      'v2-host': { uid: 'v2-host', displayName: 'Host', team: 1, streak: 0, bestStreak: 0, attempts: 0, correct: 0, locked: false, question: { id: 'host-q', text: '1 + 1 = ?' } },
+      'v2-red-one': { uid: 'v2-red-one', displayName: 'Red One', team: 2, streak: 0, bestStreak: 0, attempts: 0, correct: 0, locked: false, question: { id: 'red-q', text: '2 + 2 = ?' } }
+    },
+    teams: {
+      1: { name: 'Blue Team', score: 0, streak: 0, bestStreak: 0, attempts: 0, correct: 0, question: { id: 'host-q', text: '1 + 1 = ?' } },
+      2: { name: 'Red Team', score: 0, streak: 0, bestStreak: 0, attempts: 0, correct: 0, question: { id: 'red-q', text: '2 + 2 = ?' } }
+    }
+  };
+  await assertSucceeds(update(ref(blueTwo, `${room}/members/blue/2`), { ready: true }));
+  await assertSucceeds(update(ref(blueThree, `${room}/members/blue/3`), { ready: true }));
+  await assertSucceeds(update(ref(redOne, `${room}/members/red/1`), { ready: true }));
+  await assertSucceeds(update(ref(host, `${room}/meta`), { status: 'playing' }));
+  await assertSucceeds(set(ref(host, `${room}/match`), match));
+  await assertSucceeds(set(ref(redOne, `${room}/actions/v2-red-one/action-1`), {
+    answer: 4,
+    questionId: 'red-q',
+    createdAt: now
+  }));
+  await assertFails(set(ref(redOne, `${room}/actions/v2-blue-two/action-2`), {
+    answer: 4,
+    questionId: 'red-q',
+    createdAt: now
+  }));
+  await assertFails(set(ref(redOne, `${room}/actions/v2-red-one/action-stale`), {
+    answer: 4,
+    questionId: 'stale-q',
+    createdAt: now
+  }));
+  await assertFails(remove(ref(host, `${room}/members/blue/1`)));
+  await assertFails(remove(ref(redOne, `${room}/availability/red/1`)));
+  await assertSucceeds(remove(ref(redOne, `${room}/members/red/1`)));
+});
+
+test('only one player can claim a contested final team slot', async () => {
+  const host = environment.authenticatedContext('race-host').database();
+  const first = environment.authenticatedContext('race-first').database();
+  const second = environment.authenticatedContext('race-second').database();
+  const code = '9753';
+  const room = `rooms/${code}`;
+  const now = Date.now();
+
+  await assertSucceeds(set(ref(host, `${room}/meta`), {
+    hostUid: 'race-host',
+    schemaVersion: 2,
+    status: 'lobby',
+    createdAt: now,
+    expiresAt: now + 60_000,
+    duration: 60
+  }));
+  await assertSucceeds(set(ref(host, `${room}/members/blue/1`), {
+    uid: 'race-host',
+    displayName: 'Host',
+    team: 1,
+    ready: false,
+    joinedAt: now
+  }));
+  await assertSucceeds(set(ref(host, `${room}/availability/blue/1`), true));
+
+  const claimSlot = (database, uid) => set(ref(database, `${room}/members/blue/2`), {
+    uid,
+    displayName: uid,
+    team: 1,
+    ready: false,
+    joinedAt: now
+  });
+  const claims = await Promise.allSettled([
+    claimSlot(first, 'race-first'),
+    claimSlot(second, 'race-second')
+  ]);
+  assert.equal(claims.filter(result => result.status === 'fulfilled').length, 1);
+  assert.equal(claims.filter(result => result.status === 'rejected').length, 1);
+});

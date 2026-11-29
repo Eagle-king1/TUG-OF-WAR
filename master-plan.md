@@ -131,27 +131,27 @@ Turn the existing two-team math game into a deployed, two-player online game whi
 - Random matchmaking, friend lists, ratings, leaderboards, spectators, tournaments, classroom dashboards, assignments, moderation, and analytics.
 - Add these only after the private-room loop is stable and real-user feedback validates the need.
 
-## Version 2 — Multi-member teams
+## Version 2 — Multi-member teams (implementation complete; deployment pending)
 
-V1 remains a two-player match: one authenticated player on Team Blue and one on Team Red. V2 adds team rooms and a simple draft while keeping the same private-room invite flow.
+V2 retains private four-digit rooms and adds player-selected teams while preserving V1 local/computer play and compatibility with unexpired V1 rooms.
 
-### Draft and roster rules
+### Roster and lobby
 
-- Support **2–6 players total**, with a maximum of **3 players on either team**.
-- A match can start only when both teams have at least one player and the roster sizes differ by no more than one. Thus **3 vs. 2 is valid**, while 3 vs. 1 is not.
-- Offer **Auto-balance** as the default: place each new player on the smaller team; when tied, alternate or randomly choose with the choice recorded in the room state.
-- Allow players to choose/switch teams in the lobby while capacity and balance constraints remain satisfied. Lock teams when the host starts the match.
-- Do not silently move a player after teams lock. If someone leaves before start, reopen the draft; during a match, preserve their team result and show them disconnected/reconnecting.
-- Display the roster, team counts, capacity, and readiness clearly. The host can start only after all joined players are ready and the team-balance rule passes.
+- Support up to **six players total**, with a fixed maximum of **three players per team**. Teams may be uneven; a match requires at least one ready player on each team.
+- Joining players choose a team with an available slot. Full teams are disabled in the lobby UI; Firebase rules reject occupied slots and sequential duplicate-UID claims. As noted below, simultaneous duplicate identity claims are not a competitive-integrity guarantee.
+- Players can switch teams in the lobby only when the destination has capacity. Team membership is locked when the host starts.
+- Every joined player must ready up in the lobby UI before the host can start.
+- New V2 membership uses `members/{team}/{slot}` and `availability/{team}/{slot}`. The legacy `players/blue` and `players/red` paths remain available only for V1 rooms.
 
-### Fair scoring for uneven but balanced teams
+### Per-player match play
 
-- Do not award extra team pulls merely because a team has one more member.
-- Use synchronized rounds: every connected player gets one answer opportunity per round; one team pull is awarded from that team's round result, not from raw submission volume.
-- Assign questions and streaks to individual players; aggregate correct/attempt totals for team accuracy. Keep personal contribution stats separate from team score.
-- Set a reconnect window and a deterministic rule for unanswered slots before starting V2; test 2-, 3-, 4-, 5-, and 6-player rooms, team swaps, full teams, disconnects, and reconnects.
+- Each authenticated player gets a private question state and submits only an answer action under their own UID.
+- A correct answer adds one team pull, with the existing personal streak power rule applied per player. Team score and match totals are shared.
+- Public match snapshots contain each player's question text and ID but never the answer. The host-only recovery snapshot holds answer keys.
+- If a non-host leaves during a match, their state is removed; the opposing team wins by forfeit if the departing player was the last member on their team. The host still coordinates the casual match, so this is not cheat-proof or suitable for ranked play.
+- Test coverage includes uneven rosters, full-team exclusion, last-slot races, player-owned answer actions, host recovery, leaving, and V1 compatibility.
 
-These are product rules for a future release, not copied visual/content assets from another game. Revisit the round-scoring rule with playtesting before V2 implementation.
+These are the implemented V2 product rules. Match play remains intentionally simple and Spark-compatible; synchronized-round scoring and competitive server authority are out of scope.
 
 ## Risks and decisions to revisit
 
@@ -218,12 +218,13 @@ The Firebase web API key and app identifiers are public client configuration aft
 - Sprint 2 (guest identity/profile) is implemented using Firebase Anonymous Auth and private profile rules.
 - Sprint 3 (private room/lobby) is implemented with four-digit invite codes, fixed blue/red seats, readiness, invite links, and host start. Four-digit codes are guessable without server-side rate limiting, so this is casual play only.
 - Sprint 4 (casual synchronized match) is implemented with host coordination, player-scoped answer actions, host-only state publication, private host recovery data, and refresh recovery.
+- V2 implementation is complete and verified locally: fixed three-slot teams, capacity-aware team selection, lobby team switching, individual questions/actions, team score aggregation, and legacy V1 room compatibility. Deployment is pending.
 - Baseline V1 verification passed: 6 browser tests, the two-browser emulator flow, 3 database authorization tests, production build, and dependency audit (0 vulnerabilities). V1.1 adds focused tests for the new features.
 - GitHub Actions now runs local browser tests, emulator-backed multiplayer/rules tests, dependency audit, and the production build before deployment.
 - V1 frontend source and corrected Firebase client configuration are deployed to GitHub Pages by successful workflow run `46160078753`.
 - Production Realtime Database rules were updated for custom duration and deployed after emulator verification. A live two-browser smoke test passed for guest sign-in, private room create/join, shared custom timing, synchronized answers, and host refresh recovery.
 - The production `VITE_FIREBASE_DATABASE_URL` build guard prevents deploying a bare Firebase domain instead of the full database-instance URL.
-- V1.0.0 remains tagged as the baseline release. V1.1.0 is deployed and live-smoke-tested with the requested play modes, share action, and timers; exact dependencies and application version are pinned. V2 multi-member teams remain deferred.
+- V1.0.0 remains tagged as the baseline release. V1.2.3 is the current deployed release; V2 multi-member teams are implemented locally but have not been deployed.
 - Sprint 5 is partial: host refresh/reconnect is implemented; rematches and match history are not.
 - Sprint 6's V1 release checks are complete; extended operational hardening and post-launch monitoring remain ongoing responsibilities.
 - Version 1.1 adds same-device local play, an automated computer opponent, app sharing, and synchronized online timing choices (1 minute, 2 minutes, custom 1–180 minutes, or infinity). Updated Realtime Database rules were deployed after emulator validation.
