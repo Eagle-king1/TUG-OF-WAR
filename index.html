@@ -108,6 +108,17 @@
     gap: 6px;
     transition: transform 0.12s ease, border-color 0.15s ease, background 0.15s ease;
   }
+  .icon-btn svg {
+    display: block;
+    width: 18px;
+    height: 18px;
+    flex: 0 0 auto;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.8;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
   .icon-btn:active { transform: scale(0.95); }
   .icon-btn:hover { background: #fff; border-color: #d4d3cb; }
 
@@ -863,11 +874,14 @@
   }
 
   @media (max-width: 620px) {
-    .topbar { min-height: 48px; }
+    .topbar { min-height: 48px; gap: 4px; padding: 0 2px; }
     .brand-badge { height: 30px; }
-    .brand > span:last-child { max-width: 150px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .icon-btn { width: 40px; min-width: 40px; padding: 0; justify-content: center; overflow: hidden; }
-    .icon-btn { font-size: 0; }
+    .brand { min-width: 0; flex: 1 1 auto; gap: 5px; }
+    .brand-badge { padding: 0 8px; }
+    .brand > span:last-child { min-width: 0; max-width: 20vw; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .top-controls { flex: 0 0 auto; gap: 4px; }
+    .icon-btn { width: 40px; min-width: 40px; min-height: 40px; padding: 0; justify-content: center; }
+    .icon-btn .button-label { display: none; }
     .main-grid { gap: 7px; }
     .team-header { min-height: 28px; }
     .team-name-pill { font-size: 0.76rem; }
@@ -888,6 +902,11 @@
     .name-inputs { grid-template-columns: 1fr; }
     .online-actions { grid-template-columns: 1fr; }
   }
+  @media (max-width: 360px) {
+    .brand-badge { font-size: 0.61rem; }
+    .icon-btn { width: 38px; min-width: 38px; min-height: 38px; }
+    .top-controls { gap: 3px; }
+  }
 </style>
 </head>
 <body>
@@ -902,10 +921,22 @@
       <span>Tug of War / Mathematics</span>
     </div>
     <div class="top-controls">
-      <button class="icon-btn" id="btn-lobby" type="button" hidden>Lobby</button>
-      <button class="icon-btn" id="btn-sound" title="Toggle Sound" aria-label="Toggle sound">Sound</button>
-      <button class="icon-btn" id="btn-restart" title="Restart Match" aria-label="Restart match">Restart</button>
-      <button class="icon-btn" id="btn-settings" title="Game Settings" aria-label="Game setup">Setup</button>
+      <button class="icon-btn" id="btn-lobby" type="button" aria-label="Open room lobby" title="Lobby" hidden>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16" /></svg>
+        <span class="button-label">Lobby</span>
+      </button>
+      <button class="icon-btn" id="btn-sound" title="Toggle sound" aria-label="Toggle sound">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10v4h4l5 4V6l-5 4H4z" /><path d="M17 9a5 5 0 0 1 0 6M19.5 6.5a9 9 0 0 1 0 11" /></svg>
+        <span class="button-label">Sound</span>
+      </button>
+      <button class="icon-btn" id="btn-restart" title="Restart match" aria-label="Restart match">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 7v5h-5M4.8 9A7.5 7.5 0 0 1 18 6l2 2M4 17v-5h5m10.2 3A7.5 7.5 0 0 1 6 18l-2-2" /></svg>
+        <span class="button-label">Restart</span>
+      </button>
+      <button class="icon-btn" id="btn-settings" title="Game settings" aria-label="Game setup">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h7m4 0h5M4 17h3m4 0h9" /><circle cx="13" cy="7" r="2" /><circle cx="9" cy="17" r="2" /></svg>
+        <span class="button-label">Setup</span>
+      </button>
     </div>
   </header>
 

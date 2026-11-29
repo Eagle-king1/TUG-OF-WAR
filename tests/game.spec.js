@@ -185,9 +185,36 @@ test('timed match awards the result to the team with the rope advantage', async 
 });
 
 test('layout remains usable on a narrow phone viewport', async ({ page }) => {
-  await page.setViewportSize({ width: 375, height: 812 });
+  await page.setViewportSize({ width: 320, height: 700 });
   await openLocalGame(page);
   await expect(page.locator('#setup-modal')).toBeVisible();
+  for (const id of ['btn-sound', 'btn-restart', 'btn-settings']) {
+    const control = page.locator(`#${id}`);
+    await expect(control).toBeVisible();
+    const icon = control.locator('svg');
+    await expect(icon).toBeVisible();
+    const iconBounds = await icon.boundingBox();
+    expect(iconBounds?.width).toBeGreaterThan(0);
+    expect(iconBounds?.height).toBeGreaterThan(0);
+  }
+  for (const width of [320, 375]) {
+    await page.setViewportSize({ width, height: 812 });
+    const dimensions = await page.evaluate(() => ({
+      viewport: document.documentElement.clientWidth,
+      content: document.documentElement.scrollWidth,
+      controlsRight: document.querySelector('.top-controls').getBoundingClientRect().right
+    }));
+    expect(dimensions.content).toBeLessThanOrEqual(dimensions.viewport);
+    expect(dimensions.controlsRight).toBeLessThanOrEqual(width);
+  }
+  await page.setViewportSize({ width: 320, height: 812 });
+  await page.locator('#btn-lobby').evaluate(element => { element.hidden = false; });
+  await expect(page.locator('#btn-lobby')).toBeVisible();
+  const lobbyControlsFit = await page.locator('.top-controls').evaluate(element =>
+    element.getBoundingClientRect().right <= window.innerWidth
+  );
+  expect(lobbyControlsFit).toBe(true);
+  await page.setViewportSize({ width: 375, height: 812 });
   await page.locator('#input-name-1').fill('Phone Team');
   await startSelectedMatch(page);
   await expect(page.locator('#panel-1')).toBeVisible();
