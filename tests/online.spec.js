@@ -39,10 +39,16 @@ test('@online two guest accounts join a private room and synchronize answers', a
     await host.locator('#btn-create-room').click();
     await expect(host.locator('#room-code-display')).toHaveText(/^[A-HJ-NP-Z2-9]{12}$/);
     const roomCode = await host.locator('#room-code-display').innerText();
+    await host.locator('#online-duration').selectOption('custom');
+    await host.locator('#online-custom-minutes').fill('3');
+    await host.locator('#online-custom-minutes').press('Tab');
+    await expect(host.locator('#online-status')).toContainText('match time updated');
 
     await enterGuestRoom(guest, 'Guest Player');
     await guest.locator('#room-code-input').fill(roomCode);
     await guest.locator('#btn-join-room').click();
+    await expect(guest.locator('#online-duration')).toHaveValue('custom');
+    await expect(guest.locator('#online-custom-minutes')).toHaveValue('3');
     await expect(host.locator('#room-roster .room-player')).toHaveCount(2);
     await expect(guest.locator('#room-roster .room-player')).toHaveCount(2);
 
@@ -55,6 +61,8 @@ test('@online two guest accounts join a private room and synchronize answers', a
     await expect(guest.locator('#home-modal')).toHaveClass(/hidden/, { timeout: 8000 });
     await expect(host.locator('#countdown-overlay')).toHaveClass(/hidden/, { timeout: 8000 });
     await expect(guest.locator('#countdown-overlay')).toHaveClass(/hidden/, { timeout: 8000 });
+    await expect(host.locator('#timer-text')).toHaveText('03:00');
+    await expect(guest.locator('#timer-text')).toHaveText('03:00');
     await expect(guest.locator('.keypad[data-team="1"] button[data-key="1"]')).toBeDisabled();
     await expect(guest.locator('.keypad[data-team="2"] button[data-key="1"]')).toBeEnabled();
 

@@ -66,8 +66,8 @@ test('setup, keypad feedback, scoring, streak power, knockout, rematch, and cont
   await page.locator('#diff-chips [data-diff="hard"]').click();
   await expect(page.locator('#diff-chips [data-diff="hard"]')).toHaveClass(/active/);
   await page.locator('#diff-chips [data-diff="easy"]').click();
-  await page.locator('#time-chips [data-time="90"]').click();
-  await page.locator('#time-chips [data-time="45"]').click();
+  await page.locator('#time-chips [data-time="120"]').click();
+  await page.locator('#time-chips [data-time="60"]').click();
   await page.locator('#input-name-1').fill('Blue Comets');
   await page.locator('#input-name-2').fill('Red Rockets');
 
@@ -75,7 +75,7 @@ test('setup, keypad feedback, scoring, streak power, knockout, rematch, and cont
   await expect(page.locator('#name-1')).toHaveText('Blue Comets');
   await expect(page.locator('#name-2')).toHaveText('Red Rockets');
   await expect(page.locator('#hud-name-1')).toHaveText('Blue Comets');
-  await expect(page.locator('#timer-text')).toHaveText('00:45');
+  await expect(page.locator('#timer-text')).toHaveText('01:00');
   await expect(page.locator('#diff-label')).toHaveText('EASY • + * /');
 
   const sound = page.locator('#btn-sound');
@@ -157,11 +157,11 @@ test('each arithmetic operation produces an answerable question', async ({ page 
 test('timed match ends in a tie when neither team pulls', async ({ page }) => {
   await page.clock.install();
   await openLocalGame(page);
-  await page.locator('#time-chips [data-time="45"]').click();
+  await page.locator('#time-chips [data-time="60"]').click();
   await page.locator('#btn-start-match').click();
   await page.clock.runFor(2800);
   await expect(page.locator('#countdown-overlay')).toHaveClass(/hidden/);
-  await page.clock.runFor(35_000);
+  await page.clock.runFor(50_000);
   await expect(page.locator('#timer-text')).toHaveText('00:10');
   await expect(page.locator('#timer-pill')).toHaveClass(/urgent/);
   await page.clock.runFor(10_000);
@@ -174,11 +174,11 @@ test('timed match ends in a tie when neither team pulls', async ({ page }) => {
 test('timed match awards the result to the team with the rope advantage', async ({ page }) => {
   await page.clock.install();
   await openLocalGame(page);
-  await page.locator('#time-chips [data-time="45"]').click();
+  await page.locator('#time-chips [data-time="60"]').click();
   await page.locator('#btn-start-match').click();
   await page.clock.runFor(2800);
   await answerCurrentQuestion(page, 1);
-  await page.clock.runFor(45_000);
+  await page.clock.runFor(60_000);
   await page.clock.runFor(400);
   await expect(page.locator('#winner-title')).toHaveText('Team Blue Wins!');
   await expect(page.locator('#winner-sub')).toContainText("Time's Up");
@@ -197,6 +197,45 @@ test('layout remains usable on a narrow phone viewport', async ({ page }) => {
     content: document.documentElement.scrollWidth
   }));
   expect(dimensions.content).toBeLessThanOrEqual(dimensions.viewport);
+});
+
+test('custom match time is selected in minutes and applied to the timer', async ({ page }) => {
+  await openLocalGame(page);
+  await page.locator('#time-chips [data-time="custom"]').click();
+  await page.locator('#custom-duration-minutes').fill('5');
+  await startSelectedMatch(page);
+  await expect(page.locator('#timer-text')).toHaveText('05:00');
+});
+
+test('two-minute and infinite timer options are available', async ({ page }) => {
+  await openLocalGame(page);
+  await page.locator('#time-chips [data-time="120"]').click();
+  await startSelectedMatch(page);
+  await expect(page.locator('#timer-text')).toHaveText('02:00');
+  await page.locator('#btn-settings').click();
+  await page.locator('#time-chips [data-time="0"]').click();
+  await startSelectedMatch(page);
+  await expect(page.locator('#timer-text')).toHaveText('∞');
+});
+
+test('computer mode automatically plays as Team Red', async ({ page }) => {
+  await page.goto('./');
+  await page.locator('#btn-play-computer').click();
+  await expect(page.locator('#setup-modal')).toBeVisible();
+  await expect(page.locator('#input-name-2')).toHaveValue('Computer');
+  await expect(page.locator('#input-name-2')).toBeDisabled();
+  await startSelectedMatch(page);
+  await expect(page.locator('#name-2')).toHaveText('Computer');
+  await expect(page.locator('.keypad[data-team="2"] button[data-key="1"]')).toBeDisabled();
+  await expect(page.locator('#score-2')).toHaveText('10', { timeout: 10_000 });
+});
+
+test('share action copies the game URL when native sharing is unavailable', async ({ page }) => {
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+  await page.goto('./');
+  await page.locator('#btn-share-game').click();
+  await expect(page.locator('#online-status')).toContainText('Game link copied');
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toContain('/');
 });
 
 test('legacy URL redirects to the root game entry', async ({ page }) => {

@@ -571,6 +571,62 @@
     gap: 10px;
   }
   .online-actions .primary-btn { min-height: 48px; }
+  .online-mode-actions { grid-template-columns: 1fr 1fr; }
+  .online-divider {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    color: var(--muted);
+    font-size: 0.72rem;
+    font-weight: 750;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+  }
+  .online-divider::before,
+  .online-divider::after {
+    content: "";
+    height: 1px;
+    flex: 1;
+    background: var(--border);
+  }
+  .room-timer {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(90px, 0.7fr);
+    align-items: center;
+    gap: 8px;
+  }
+  .room-timer select,
+  .room-timer input {
+    min-width: 0;
+    min-height: 42px;
+    padding: 8px 10px;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--surface-soft);
+    color: var(--ink);
+    font: inherit;
+    font-weight: 650;
+  }
+  .room-timer label { grid-column: 1 / -1; }
+  .room-timer input:disabled,
+  .room-timer select:disabled { opacity: 0.65; }
+  .custom-time-input {
+    width: 130px;
+    min-height: 40px;
+    padding: 8px 10px;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--surface-soft);
+    color: var(--ink);
+    font: inherit;
+    font-weight: 650;
+  }
+  .custom-time-control {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .custom-time-control[hidden] { display: none; }
   .secondary-btn {
     min-height: 46px;
     padding: 10px 14px;
@@ -1039,9 +1095,16 @@
   <div class="modal online-home">
     <div class="online-intro">
       <span class="brand-badge" style="width:max-content;">Tug of War</span>
-      <h2 id="home-title">Play together</h2>
-      <p>Continue as a guest, create a private room, share the invite code, then play one-on-one.</p>
+      <h2 id="home-title">Choose how to play</h2>
+      <p>Play with a friend on this device, challenge the computer, or connect online with a private room.</p>
     </div>
+
+    <div class="online-actions online-mode-actions">
+      <button class="primary-btn" id="btn-play-local" type="button">Play with a friend</button>
+      <button class="secondary-btn" id="btn-play-computer" type="button">Play the computer</button>
+    </div>
+
+    <div class="online-divider">Online with a friend</div>
 
     <div id="account-form" class="online-form">
       <label for="display-name">Your display name</label>
@@ -1064,6 +1127,16 @@
         <strong id="room-code-display"></strong>
         <button class="secondary-btn" id="btn-copy-invite" type="button">Copy invite link</button>
       </div>
+      <div class="room-timer">
+        <label for="online-duration">Match time</label>
+        <select id="online-duration" aria-label="Online match time">
+          <option value="60">1 minute</option>
+          <option value="120">2 minutes</option>
+          <option value="custom">Custom</option>
+          <option value="0">Infinity</option>
+        </select>
+        <input id="online-custom-minutes" type="number" min="1" max="180" step="1" value="3" aria-label="Custom online match time in minutes" hidden />
+      </div>
       <div id="room-roster" class="room-roster" aria-live="polite"></div>
       <p class="online-note" id="lobby-guidance">Waiting for the other player to join.</p>
       <div class="online-actions">
@@ -1077,7 +1150,7 @@
     </section>
 
     <p class="online-status" id="online-status" role="status" aria-live="polite"></p>
-    <button class="secondary-btn" id="btn-play-local" type="button">Play locally</button>
+    <button class="secondary-btn" id="btn-share-game" type="button">Share this game</button>
     <p class="online-note">Guest accounts stay on this browser and cannot be recovered on another device. Online matches are casual and host-coordinated; local play works without signing in.</p>
   </div>
 </div>
@@ -1086,6 +1159,7 @@
 <div class="modal-backdrop hidden" id="setup-modal">
   <div class="modal">
     <h2>Match Setup</h2>
+    <p class="online-note" id="setup-mode-note">Two players share this device and take turns on their team keypads.</p>
 
     <div class="setting-group">
       <div class="setting-label">Operations (Pick 1 or more)</div>
@@ -1109,11 +1183,15 @@
     <div class="setting-group">
       <div class="setting-label">Match Timer</div>
       <div class="chip-row" id="time-chips">
-        <button class="chip" data-time="45">45s</button>
-        <button class="chip active" data-time="60">60s</button>
-        <button class="chip" data-time="90">90s</button>
-        <button class="chip" data-time="0">Untimed</button>
+        <button class="chip active" data-time="60">1 min</button>
+        <button class="chip" data-time="120">2 min</button>
+        <button class="chip" data-time="custom">Custom</button>
+        <button class="chip" data-time="0">∞</button>
       </div>
+      <label class="custom-time-control" id="custom-time-control" hidden>
+        <input class="custom-time-input" id="custom-duration-minutes" type="number" min="1" max="180" step="1" value="3" aria-label="Custom match time in minutes" />
+        <span>minutes (1–180)</span>
+      </label>
     </div>
 
     <div class="setting-group">
@@ -1242,6 +1320,8 @@
   const countdownNum = $('countdown-num');
   let onlineContext = null;
   let suppressOnlinePublish = false;
+  let computerMode = false;
+  let computerTurnId = null;
 
   function getOnlineSnapshot(includeAnswers = false) {
     const snapshotTeam = team => ({
@@ -1404,6 +1484,7 @@
   /* ---------------- GAMEPLAY LOGIC ---------------- */
   function handleKey(t, key) {
     if (!state.running) return;
+    if (computerMode && t === 2) return;
     const team = state.teams[t];
     if (team.locked) return;
 
@@ -1492,6 +1573,7 @@
         endMatch(t, 'Knockout Victory! Rope pulled past the line.');
       } else {
         publishOnlineState();
+        if (computerMode && t === 2) scheduleComputerTurn();
       }
     } else {
       team.streak = 0;
@@ -1508,7 +1590,27 @@
         $(`panel-${t}`).classList.remove('cooldown');
         ansEl.classList.remove('wrong');
       }, 450);
+      if (computerMode && t === 2) {
+        const questionId = team.question?.id;
+        computerTurnId = setTimeout(() => {
+          if (state.running && team.question?.id === questionId) scheduleComputerTurn(800);
+        }, 500);
+      }
     }
+  }
+
+  function scheduleComputerTurn(delay = 1800 + Math.random() * 1700) {
+    clearTimeout(computerTurnId);
+    if (!computerMode || !state.running || state.finished) return;
+    const team = state.teams[2];
+    const questionId = team.question?.id;
+    computerTurnId = setTimeout(() => {
+      if (!state.running || team.locked || team.question?.id !== questionId) return;
+      const miss = Math.random() < 0.08;
+      team.input = String(team.question.answer + (miss ? rand(1, 3) : 0));
+      renderTeam(2);
+      submitAnswer(2);
+    }, delay);
   }
 
   /* ---------------- MATCH FLOW ---------------- */
@@ -1517,9 +1619,10 @@
     winModal.classList.add('hidden');
     clearInterval(state.timerId);
     clearInterval(state.countdownId);
+    clearTimeout(computerTurnId);
 
     state.teams[1].name = $('input-name-1').value.trim() || 'Team Blue';
-    state.teams[2].name = $('input-name-2').value.trim() || 'Team Red';
+    state.teams[2].name = computerMode ? 'Computer' : $('input-name-2').value.trim() || 'Team Red';
     state.finished = false;
     state.winner = null;
     state.endReason = '';
@@ -1571,6 +1674,7 @@
           state.deadline = Date.now() + state.duration * 1000;
         }
         startTimer();
+        scheduleComputerTurn();
         publishOnlineState();
       }
     }, 700);
@@ -1727,9 +1831,13 @@
   }
 
   function setOnlineContext(context) {
+    computerMode = false;
+    clearTimeout(computerTurnId);
     onlineContext = { countdownStarted: false, ...context };
     $('btn-rematch').hidden = true;
     $('btn-win-setup').textContent = 'Return to room';
+    $('input-name-2').disabled = false;
+    $('setup-mode-note').textContent = 'Online match · one player per team.';
     document.querySelectorAll('.keypad').forEach(pad => {
       const isPlayerPad = Number(pad.dataset.team) === onlineContext.team;
       pad.classList.toggle('online-disabled', !isPlayerPad);
@@ -1744,12 +1852,26 @@
 
   function setLocalMode() {
     onlineContext = null;
+    computerMode = false;
+    clearTimeout(computerTurnId);
     $('btn-rematch').hidden = false;
     $('btn-win-setup').textContent = '⚙ Setup';
+    $('input-name-2').disabled = false;
+    $('setup-mode-note').textContent = 'Two players share this device and take turns on their team keypads.';
     document.querySelectorAll('.keypad').forEach(pad => {
       pad.classList.remove('online-disabled');
       pad.querySelectorAll('button').forEach(button => { button.disabled = false; });
     });
+  }
+
+  function setComputerMode() {
+    setLocalMode();
+    computerMode = true;
+    $('input-name-2').value = 'Computer';
+    $('input-name-2').disabled = true;
+    $('setup-mode-note').textContent = 'You play Team Blue. The computer plays Team Red and answers automatically.';
+    document.querySelector('.keypad[data-team="2"]').classList.add('online-disabled');
+    document.querySelectorAll('.keypad[data-team="2"] button').forEach(button => { button.disabled = true; });
   }
 
   /* ---------------- CONFETTI ---------------- */
@@ -1835,10 +1957,25 @@
     if (!chip) return;
     document.querySelectorAll('#time-chips .chip').forEach(c => c.classList.remove('active'));
     chip.classList.add('active');
-    state.duration = Number(chip.dataset.time);
+    const custom = chip.dataset.time === 'custom';
+    $('custom-time-control').hidden = !custom;
+    if (!custom) state.duration = Number(chip.dataset.time);
+    else $('custom-duration-minutes').focus();
   });
 
-  $('btn-start-match').addEventListener('click', () => { sfx.init(); startMatch(); });
+  $('btn-start-match').addEventListener('click', () => {
+    const customTimeSelected = document.querySelector('#time-chips .chip.active').dataset.time === 'custom';
+    if (customTimeSelected) {
+      const minutes = $('custom-duration-minutes').valueAsNumber;
+      if (!Number.isInteger(minutes) || minutes < 1 || minutes > 180) {
+        $('custom-duration-minutes').reportValidity();
+        return;
+      }
+      state.duration = minutes * 60;
+    }
+    sfx.init();
+    startMatch();
+  });
   $('btn-rematch').addEventListener('click', startMatch);
   $('btn-restart').addEventListener('click', startMatch);
   $('btn-settings').addEventListener('click', () => {
@@ -1866,12 +2003,14 @@
     clearPendingAnswer,
     getOnlineSnapshot,
     restoreOnlineHostSnapshot,
+    setComputerMode,
     setLocalMode,
     setOnlineContext,
-    startOnlineMatch(blueName, redName) {
+    startOnlineMatch(blueName, redName, duration = 60) {
       if (!onlineContext?.isHost) throw new Error('Only the room host can start the match.');
       $('input-name-1').value = blueName;
       $('input-name-2').value = redName;
+      state.duration = duration;
       startMatch();
     }
   };

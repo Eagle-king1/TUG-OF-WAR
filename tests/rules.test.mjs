@@ -47,7 +47,8 @@ test('room codes grant access only after a seat is claimed, and a room holds two
     hostUid: 'host',
     status: 'lobby',
     createdAt: now,
-    expiresAt: now + 60_000
+    expiresAt: now + 60_000,
+    duration: 60
   }));
   await assertSucceeds(set(ref(host, `rooms/${code}/players/blue`), {
     uid: 'host',
@@ -76,6 +77,9 @@ test('room codes grant access only after a seat is claimed, and a room holds two
   await assertFails(update(ref(host, `rooms/${code}/meta`), { status: 'playing' }));
   await assertSucceeds(update(ref(host, `rooms/${code}/players/blue`), { ready: true }));
   await assertSucceeds(update(ref(guest, `rooms/${code}/players/red`), { ready: true }));
+  await assertSucceeds(update(ref(host, `rooms/${code}/meta`), { duration: 120 }));
+  await assertFails(update(ref(guest, `rooms/${code}/meta`), { duration: 180 }));
+  await assertFails(update(ref(host, `rooms/${code}/meta`), { duration: 10_801 }));
   await assertSucceeds(update(ref(host, `rooms/${code}/meta`), { status: 'playing' }));
   await assertFails(set(ref(guest, `rooms/${code}/match`), { status: 'finished' }));
 });
@@ -91,7 +95,8 @@ test('only the room host can publish match state or remove player actions', asyn
     hostUid: 'host',
     status: 'lobby',
     createdAt: now,
-    expiresAt: now + 60_000
+    expiresAt: now + 60_000,
+    duration: 60
   }));
   await assertSucceeds(set(ref(host, `${room}/players/blue`), {
     uid: 'host',
@@ -107,14 +112,15 @@ test('only the room host can publish match state or remove player actions', asyn
     ready: true,
     joinedAt: now
   }));
+  await assertSucceeds(update(ref(host, `${room}/meta`), { duration: 120 }));
   await assertSucceeds(update(ref(host, `${room}/meta`), { status: 'playing' }));
 
   const match = {
     status: 'countdown',
     ops: ['+', '-'],
     diff: 'medium',
-    duration: 60,
-    timeLeft: 60,
+    duration: 120,
+    timeLeft: 120,
     deadline: 0,
     ropePos: 0,
     winner: -1,

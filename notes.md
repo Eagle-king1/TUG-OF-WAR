@@ -5,7 +5,10 @@
 - **Static hosting:** GitHub Pages; Vite builds the app from `index.html`.
 - **Guest accounts:** Firebase Anonymous Auth. Identity persists in the same browser, but cannot be recovered on another device unless account linking is added later.
 - **Realtime:** Firebase Realtime Database with restrictive rules tested using the local emulator.
-- **V1 flow:** Guest sign-in → create/join a private room by code or link → ready up → play a one-player-per-team match.
+- **Play modes:** Same-device local multiplayer, computer opponent, and online private rooms.
+- **V1 online flow:** Guest sign-in → create/join a private room by code or link → select shared duration → ready up → play a one-player-per-team match.
+- **Timers:** One minute, two minutes, custom 1–180 minutes, or infinity; the chosen time synchronizes in online lobbies.
+- **Sharing:** Share the public game link or copy a room-specific invite link.
 - **Local mode:** Remains playable when Firebase configuration is unavailable or the player chooses local play.
 - **Release limitation:** On the Spark plan, the host browser coordinates shared match state. This is casual play, not a cheat-resistant server-authoritative game. Cloud Functions require Blaze; competitive play needs trusted server-side validation.
 - **V2:** Multi-member teams are deferred until V1 is tested and deployed. The rules are documented in [master-plan.md](./master-plan.md).

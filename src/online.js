@@ -112,6 +112,21 @@ function clearRoom() {
 
 function renderRoster() {
   if (!room) return;
+  const duration = room.meta?.duration ?? 60;
+  const durationSelect = $('online-duration');
+  const isCustomDuration = duration !== 0 && duration !== 60 && duration !== 120;
+  if (document.activeElement !== durationSelect) {
+    durationSelect.value = isCustomDuration ? 'custom' : String(duration);
+  }
+  const customDurationInput = $('online-custom-minutes');
+  customDurationInput.hidden = !isCustomDuration && durationSelect.value !== 'custom';
+  if (document.activeElement !== customDurationInput && isCustomDuration) {
+    customDurationInput.value = String(duration / 60);
+  }
+  const canEditDuration = room.isHost && room.meta?.status === 'lobby';
+  durationSelect.disabled = !canEditDuration;
+  customDurationInput.disabled = !canEditDuration;
+
   const roster = $('room-roster');
   roster.replaceChildren();
 
@@ -345,7 +360,8 @@ async function createRoom() {
     hostUid: currentUser.uid,
     status: 'lobby',
     createdAt: now,
-    expiresAt: now + roomLifetimeMs
+    expiresAt: now + roomLifetimeMs,
+    duration: 60
   });
   await joinRoomSession(code, true);
 }
@@ -391,10 +407,68 @@ async function startOnlineMatch() {
     room.meta.status = 'playing';
     renderRoster();
     hideHome();
-    window.TugOfWar.startOnlineMatch(blueName, redName);
+    window.TugOfWar.startOnlineMatch(blueName, redName, room.meta.duration ?? 60);
   } catch (error) {
     room.startedLocally = false;
     showStatus(friendlyError(error, 'Could not start the match.'), 'error');
+  }
+}
+
+async function updateRoomDuration(duration) {
+  if (!room?.isHost || room.meta.status !== 'lobby') return;
+  try {
+    await update(ref(database, roomPath('meta')), { duration });
+    room.meta.duration = duration;
+    renderRoster();
+    showStatus('Online match time updated.', 'success');
+  } catch (error) {
+    showStatus(friendlyError(error, 'Could not update the match time.'), 'error');
+  }
+}
+
+function chooseRoomDuration() {
+  const selected = $('online-duration').value;
+  if (selected === 'custom') {
+    $('online-custom-minutes').hidden = false;
+    const minutes = $('online-custom-minutes').valueAsNumber;
+    if (Number.isInteger(minutes) && minutes >= 1 && minutes <= 180) {
+      void updateRoomDuration(minutes * 60);
+    }
+    return;
+  }
+  $('online-custom-minutes').hidden = true;
+  void updateRoomDuration(Number(selected));
+}
+
+function saveCustomRoomDuration() {
+  const input = $('online-custom-minutes');
+  const minutes = input.valueAsNumber;
+  if (!Number.isInteger(minutes) || minutes < 1 || minutes > 180) {
+    input.reportValidity();
+    return;
+  }
+  void updateRoomDuration(minutes * 60);
+}
+
+async function shareGame() {
+  const url = new URL(window.location.href);
+  url.search = '';
+  url.hash = '';
+  const shareData = {
+    title: 'Tug of War: Math Arena',
+    text: 'Play Tug of War: Math Arena with me!',
+    url: url.toString()
+  };
+  try {
+    if (navigator.share) {
+      await navigator.share(shareData);
+    } else {
+      await navigator.clipboard.writeText(shareData.url);
+      showStatus('Game link copied. Share it with a friend.', 'success');
+    }
+  } catch (error) {
+    if (error?.name === 'AbortError') return;
+    showStatus('Could not share automatically. Copy the game URL from your browser address bar.', 'error');
   }
 }
 
@@ -470,6 +544,12 @@ async function copyInviteLink() {
 
 $('btn-play-local').addEventListener('click', () => {
   window.TugOfWar.setLocalMode();
+  $('setup-mode-note').textContent = 'Two players share this device and take turns on their team keypads.';
+  hideHome();
+  setupModal.classList.remove('hidden');
+});
+$('btn-play-computer').addEventListener('click', () => {
+  window.TugOfWar.setComputerMode();
   hideHome();
   setupModal.classList.remove('hidden');
 });
@@ -483,6 +563,9 @@ $('btn-join-room').addEventListener('click', () => {
 $('btn-ready').addEventListener('click', toggleReady);
 $('btn-start-online').addEventListener('click', startOnlineMatch);
 $('btn-copy-invite').addEventListener('click', copyInviteLink);
+$('btn-share-game').addEventListener('click', shareGame);
+$('online-duration').addEventListener('change', chooseRoomDuration);
+$('online-custom-minutes').addEventListener('change', saveCustomRoomDuration);
 $('btn-leave-room').addEventListener('click', leaveRoom);
 $('btn-lobby').addEventListener('click', showHome);
 $('btn-return-match').addEventListener('click', hideHome);

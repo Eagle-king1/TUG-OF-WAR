@@ -2,7 +2,7 @@
 
 A two-team arithmetic game with local play and casual online matches. The production entry point is `index.html`; `ai_studio_code.html` remains as a compatibility entry point.
 
-The verified V1 release is version **1.0.0**.
+The current verified release is version **1.1.0**.
 
 ## Run locally
 
@@ -23,12 +23,22 @@ npm run preview      # Serve the production build locally
 npm audit            # Check dependency advisories
 ```
 
+## Ways to play
+
+- **Play with a friend:** Two players use the same device and separate team keypads.
+- **Play the computer:** Play Team Blue while the computer answers for Team Red.
+- **Online with a friend:** Continue as a guest, create or join a private room by code/link, ready up, and play.
+
+All modes support 1 minute, 2 minutes, a custom duration from 1–180 minutes, or infinity. In online rooms, the host selects the shared match time in the lobby.
+
+Use **Share this game** to share the site URL. In a room, **Copy invite link** shares a link containing the room code.
+
 ## V1 online flow
 
 1. Choose a guest display name; Firebase Anonymous Auth creates and restores the browser's guest identity.
 2. Create a private room and share its code/link, or enter a friend's code.
 3. Both players ready up in the lobby; the host starts a one-player-per-team match.
-4. Answers and match progress synchronize live. A host refresh can recover the match from its private state snapshot.
+4. The host chooses the shared time limit. Answers and match progress synchronize live. A host refresh can recover the match from its private state snapshot.
 
 Anonymous identities are tied to the browser and cannot be recovered on another device. Local play remains available without Firebase configuration.
 
