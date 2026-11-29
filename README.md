@@ -37,7 +37,7 @@ On phones, browser Back/swipe navigates within the app instead of closing it. Du
 
 ## V1 online flow
 
-1. Choose a guest display name; Firebase Anonymous Auth creates and restores the browser's guest identity.
+1. A guest display name is prefilled automatically; edit it if you prefer, then continue. Firebase Anonymous Auth creates and restores the browser's guest identity and saved name.
 2. Create a private room and share its code/link, or enter a friend's code.
 3. Both players ready up in the lobby; the host starts a one-player-per-team match.
 4. The host chooses the shared time limit. Answers and match progress synchronize live. A host refresh can recover the match from its private state snapshot.

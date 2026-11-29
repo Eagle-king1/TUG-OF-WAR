@@ -543,6 +543,20 @@
     overflow-y: auto;
   }
   .pause-modal { max-width: 380px; }
+  .win-actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+  .win-actions.single-action { grid-template-columns: minmax(0, 1fr); }
+  .win-actions > button {
+    width: 100%;
+    min-width: 0;
+    min-height: 48px;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    line-height: 1.25;
+  }
   .online-intro {
     display: flex;
     flex-direction: column;
@@ -1157,6 +1171,7 @@
 
     <div id="room-actions" class="online-form" hidden>
       <button class="primary-btn" id="btn-create-room" type="button">Create a room</button>
+      <button class="secondary-btn" id="btn-edit-name" type="button">Change display name</button>
       <label for="room-code-input">Join with a room code</label>
       <div class="online-actions">
         <input id="room-code-input" type="text" maxlength="4" inputmode="numeric" pattern="[0-9]{4}" autocomplete="off" spellcheck="false" placeholder="4-digit code" aria-label="Room code" />
@@ -1264,7 +1279,7 @@
 
     <div class="stats-grid" id="stats-grid"></div>
 
-    <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
+    <div class="win-actions" id="win-actions">
       <button class="icon-btn" id="btn-win-setup" style="justify-content:center; padding:14px;">⚙ Setup</button>
       <button class="primary-btn" id="btn-rematch">Rematch ↻</button>
     </div>
@@ -1967,6 +1982,7 @@
     clearTimeout(computerTurnId);
     onlineContext = { countdownStarted: false, ...context };
     $('btn-rematch').hidden = true;
+    $('win-actions').classList.add('single-action');
     $('btn-win-setup').textContent = 'Return to room';
     $('input-name-2').disabled = false;
     $('setup-mode-note').textContent = 'Online match · one player per team.';
@@ -1991,6 +2007,7 @@
     computerMode = false;
     clearTimeout(computerTurnId);
     $('btn-rematch').hidden = false;
+    $('win-actions').classList.remove('single-action');
     $('btn-win-setup').textContent = '⚙ Setup';
     $('input-name-2').disabled = false;
     $('btn-settings').disabled = false;

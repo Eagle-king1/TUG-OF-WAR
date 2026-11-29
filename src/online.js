@@ -27,6 +27,14 @@ const roomCodePattern = /^\d{4}$/;
 const roomLifetimeMs = 3 * 60 * 60 * 1000;
 const savedRoomKey = 'tug-of-war-room';
 
+function makeDefaultDisplayName() {
+  const randomValue = new Uint16Array(1);
+  window.crypto.getRandomValues(randomValue);
+  return `Player ${String(randomValue[0] % 10_000).padStart(4, '0')}`;
+}
+
+if (!$('display-name').value) $('display-name').value = makeDefaultDisplayName();
+
 let auth = null;
 let database = null;
 let currentUser = null;
@@ -216,12 +224,12 @@ function listenToRoom() {
   roomUnsubscribers.push(onValue(playersRef, snapshot => {
     const previousPlayers = room.players;
     const nextPlayers = snapshot.val() ?? {};
-    const guestLeftActiveMatch = room.isHost && room.meta?.status === 'playing'
+    const guestLeftMatch = room.isHost && ['playing', 'finished'].includes(room.meta?.status)
       && previousPlayers.red && !nextPlayers.red;
     room.players = nextPlayers;
     renderRoster();
     attachHostActionListener(room.players);
-    if (guestLeftActiveMatch) {
+    if (guestLeftMatch) {
       void closeRoomAfterGuestLeaves();
     }
   }, error => showStatus(friendlyError(error, 'Could not read the room roster.'), 'error')));
@@ -519,15 +527,25 @@ async function leaveRoom() {
 }
 
 async function closeRoomAfterGuestLeaves() {
-  if (!room?.isHost || room.meta.status !== 'playing') return;
-  const code = room.code;
+  if (!room?.isHost || !['playing', 'finished'].includes(room.meta.status) || room.closing) return;
+  const activeRoom = room;
+  activeRoom.closing = true;
+  const code = activeRoom.code;
   try {
-    await update(ref(database, `rooms/${code}/meta`), { status: 'finished' });
+    if (activeRoom.meta.status === 'playing') {
+      try {
+        await update(ref(database, `rooms/${code}/meta`), { status: 'finished' });
+      } catch (error) {
+        const latestMeta = await get(ref(database, `rooms/${code}/meta`));
+        if (latestMeta.val()?.status !== 'finished') throw error;
+      }
+    }
     await remove(ref(database, `hostStates/${code}`));
     await remove(ref(database, `rooms/${code}`));
-    clearRoom();
+    if (room === activeRoom) clearRoom();
     showStatus('The other player left. The room has been closed.', 'success');
   } catch (error) {
+    activeRoom.closing = false;
     showStatus(friendlyError(error, 'Could not close the room after the other player left.'), 'error');
   }
 }
@@ -546,6 +564,7 @@ async function saveGuestProfile() {
     });
     currentName = displayName;
     showRoomActions(true);
+    $('btn-guest-account').textContent = 'Continue as guest';
     showStatus(`Welcome, ${displayName}. You are signed in as a guest on this browser.`, 'success');
     await joinInviteIfPresent();
   } catch (error) {
@@ -597,6 +616,13 @@ $('btn-play-computer').addEventListener('click', () => {
   setupModal.classList.remove('hidden');
 });
 $('btn-guest-account').addEventListener('click', saveGuestProfile);
+$('btn-edit-name').addEventListener('click', () => {
+  $('display-name').value = currentName;
+  $('btn-guest-account').textContent = 'Save display name';
+  showRoomActions(false);
+  $('account-form').hidden = false;
+  $('display-name').focus();
+});
 $('btn-create-room').addEventListener('click', () => {
   createRoom().catch(error => showStatus(friendlyError(error, 'Could not create a room.'), 'error'));
 });
@@ -631,6 +657,7 @@ if (!config) {
     currentUser = user;
     if (!user) {
       currentName = '';
+      $('display-name').value ||= makeDefaultDisplayName();
       showRoomActions(false);
       return;
     }
@@ -644,8 +671,10 @@ if (!config) {
         await joinInviteIfPresent();
         await restoreSavedRoomIfPresent();
       } else {
+        $('display-name').value ||= makeDefaultDisplayName();
+        $('btn-guest-account').textContent = 'Continue as guest';
         showRoomActions(false);
-        showStatus('Choose a display name to finish setting up your guest account.');
+        showStatus('Your display name is ready. Edit it if you like, then continue.');
       }
     } catch (error) {
       showStatus(friendlyError(error, 'Could not load your guest profile.'), 'error');

@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test';
 
 async function enterGuestRoom(page, name) {
   await page.goto('./');
+  await expect(page.locator('#display-name')).toHaveValue(/^Player \d{4}$/);
   await page.locator('#display-name').fill(name);
   await page.locator('#btn-guest-account').click();
   await expect(page.locator('#room-actions')).toBeVisible({ timeout: 10_000 });
@@ -36,6 +37,13 @@ test('@online two guest accounts join a private room and synchronize answers', a
 
   try {
     await enterGuestRoom(host, 'Host Player');
+    await host.locator('#btn-edit-name').click();
+    await expect(host.locator('#display-name')).toHaveValue('Host Player');
+    await host.locator('#display-name').fill('Host Maker');
+    await host.locator('#btn-guest-account').click();
+    await expect(host.locator('#room-actions')).toBeVisible();
+    await host.reload();
+    await expect(host.locator('#display-name')).toHaveValue('Host Maker', { timeout: 10_000 });
     await host.locator('#btn-create-room').click();
     await expect(host.locator('#room-code-display')).toHaveText(/^\d{4}$/);
     const roomCode = await host.locator('#room-code-display').innerText();
@@ -102,10 +110,22 @@ test('@online two guest accounts join a private room and synchronize answers', a
     await expect(host.locator('#score-1')).toHaveText('20', { timeout: 5000 });
     await expect(guest.locator('#score-1')).toHaveText('20', { timeout: 5000 });
 
-    await guest.evaluate(() => history.back());
-    await expect(guest.locator('#pause-modal')).toBeVisible();
-    await guest.locator('#btn-pause-leave').click();
+    for (let attempt = 0; attempt < 8; attempt++) {
+      if (!(await host.locator('#win-modal').evaluate(element => element.classList.contains('hidden')))) break;
+      await answerCurrentQuestion(host, 1);
+      await host.waitForTimeout(400);
+    }
+    await expect(host.locator('#win-modal')).not.toHaveClass(/hidden/, { timeout: 5000 });
+    await expect(guest.locator('#win-modal')).not.toHaveClass(/hidden/, { timeout: 5000 });
     await guest.setViewportSize({ width: 320, height: 812 });
+    const returnButtonFits = await guest.locator('#btn-win-setup').evaluate(button => {
+      const rect = button.getBoundingClientRect();
+      const modal = button.closest('.modal').getBoundingClientRect();
+      return rect.left >= modal.left && rect.right <= modal.right
+        && button.clientWidth > 200 && button.scrollWidth <= button.clientWidth;
+    });
+    expect(returnButtonFits).toBe(true);
+    await guest.locator('#btn-win-setup').click();
     await expect(guest.locator('#home-modal')).not.toHaveClass(/hidden/);
     await expect(guest.locator('#btn-leave-room')).toBeEnabled();
     const leaveButtonFits = await guest.locator('#btn-leave-room').evaluate(button => {
