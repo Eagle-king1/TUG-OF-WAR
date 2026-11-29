@@ -27,9 +27,9 @@ npm audit            # Check dependency advisories
 
 - **Play with a friend:** Two players use the same device and separate team keypads.
 - **Play the computer:** Play Team Blue while the computer answers for Team Red.
-- **Online with a friend:** Continue as a guest, create or join a private room by code/link, ready up, and play.
+- **Online with a friend:** Continue as a guest, create or join a private room with its four-digit code/link, ready up, and play.
 
-All modes support 1 minute, 2 minutes, a custom duration from 1–180 minutes, or infinity. In online rooms, the host selects the shared match time in the lobby.
+All modes support 1 minute, 2 minutes, a custom duration from 1–180 minutes, or infinity. In online rooms, the host selects the shared match time in the lobby and can change it during play; applying a change resets the clock for both players without resetting scores or questions.
 
 Use **Share this game** to share the site URL. In a room, **Copy invite link** shares a link containing the room code.
 
@@ -41,6 +41,8 @@ Use **Share this game** to share the site URL. In a room, **Copy invite link** s
 4. The host chooses the shared time limit. Answers and match progress synchronize live. A host refresh can recover the match from its private state snapshot.
 
 Anonymous identities are tied to the browser and cannot be recovered on another device. Local play remains available without Firebase configuration.
+
+Room codes are four digits and code-only by design. That means only 10,000 possible codes, and Firebase Spark has no server-side rate limiting here; codes can be guessed. Use this only for casual play, and do not share sensitive information in rooms.
 
 Online matches are **casual and host-coordinated**, not cheat-proof: on Firebase Spark, one player's browser coordinates shared match state. Do not use this architecture for ranked/competitive play or represent it as server-authoritative. Cloud Functions require Firebase Blaze; a trusted server would be needed for competitive integrity.
 

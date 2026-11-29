@@ -22,8 +22,8 @@ Required build-time Firebase settings are listed in [README.md](./README.md). Cl
 - The main page is `index.html`; `ai_studio_code.html` remains a compatibility entry point.
 - `npm run dev` starts Vite in the foreground on port 5173. Stop it with **Ctrl+C** in that terminal; `npm run start` is an alias.
 - `npm test` covers local browser behavior. `npm run test:online` exercises two browser sessions and database rules against the Firebase emulators.
-- Online rooms use a 12-character code and fixed blue/red seats. The fixed seat schema is enforced because RTDB Security Rules cannot dynamically validate the number of child records.
-- The host's answer-bearing recovery snapshot is kept in a separate host-only database path; the public match snapshot does not contain answer values.
+- Online rooms use unique four-digit codes and fixed blue/red seats. Code-only joining has just 10,000 possibilities and no server-side rate limiting on Spark, so codes are guessable and intended only for casual play. The fixed seat schema is enforced because RTDB Security Rules cannot dynamically validate the number of child records.
+- The host's answer-bearing recovery snapshot is kept in a separate host-only database path; the public match snapshot does not contain answer values. Only the host can change the active timer, which restarts from the selected duration without resetting scores or questions.
 - Rooms expire after three hours, but Spark has no scheduled cleanup function. Expired records may require manual cleanup.
 - Anonymous users cannot transfer their identity between devices. Email/social account linking and account recovery are future work.
 - Accessibility and resilience remain important: keyboard focus, readable status announcements, reduced motion, narrow screens, offline/reconnect feedback, and understandable auth/database errors.

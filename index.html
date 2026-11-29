@@ -25,6 +25,8 @@
     --radius-md: 14px;
     --shadow: 0 16px 50px rgba(31, 31, 27, 0.07);
   }
+  .setup-actions { display: grid; grid-template-columns: 1fr 1fr; }
+  #btn-start-match { grid-column: 1 / -1; }
 
   * {
     box-sizing: border-box;
@@ -687,6 +689,7 @@
   }
   .room-player small { color: var(--muted); }
   .keypad.online-disabled { opacity: 0.45; }
+  .keypad.online-hidden { display: none; }
 
   .modal h2 {
     margin: 0;
@@ -1147,7 +1150,7 @@
       <button class="primary-btn" id="btn-create-room" type="button">Create a room</button>
       <label for="room-code-input">Join with a room code</label>
       <div class="online-actions">
-        <input id="room-code-input" type="text" maxlength="12" autocomplete="off" spellcheck="false" placeholder="12-character code" aria-label="Room code" />
+        <input id="room-code-input" type="text" maxlength="4" inputmode="numeric" pattern="[0-9]{4}" autocomplete="off" spellcheck="false" placeholder="4-digit code" aria-label="Room code" />
         <button class="secondary-btn" id="btn-join-room" type="button">Join room</button>
       </div>
     </div>
@@ -1192,7 +1195,7 @@
     <h2>Match Setup</h2>
     <p class="online-note" id="setup-mode-note">Two players share this device and take turns on their team keypads.</p>
 
-    <div class="setting-group">
+    <div class="setting-group" id="operation-settings">
       <div class="setting-label">Operations (Pick 1 or more)</div>
       <div class="chip-row" id="ops-chips">
         <button class="chip active" data-op="+">+ Add</button>
@@ -1202,7 +1205,7 @@
       </div>
     </div>
 
-    <div class="setting-group">
+    <div class="setting-group" id="difficulty-settings">
       <div class="setting-label">Difficulty</div>
       <div class="chip-row" id="diff-chips">
         <button class="chip" data-diff="easy">Easy</button>
@@ -1225,7 +1228,7 @@
       </label>
     </div>
 
-    <div class="setting-group">
+    <div class="setting-group" id="team-name-settings">
       <div class="setting-label">Team Names</div>
       <div class="name-inputs">
         <input type="text" id="input-name-1" value="Team Blue" maxlength="14" />
@@ -1233,7 +1236,11 @@
       </div>
     </div>
 
-    <button class="primary-btn" id="btn-start-match">Start Match</button>
+    <div class="setup-actions">
+      <button class="secondary-btn" id="btn-cancel-timer-edit" hidden>Cancel</button>
+      <button class="secondary-btn" id="btn-apply-live-timer" hidden>Apply Timer</button>
+      <button class="primary-btn" id="btn-start-match">Start Match</button>
+    </div>
   </div>
 </div>
 
@@ -1353,6 +1360,7 @@
   let suppressOnlinePublish = false;
   let computerMode = false;
   let computerTurnId = null;
+  let liveSettingsBackup = null;
 
   function getOnlineSnapshot(includeAnswers = false) {
     const snapshotTeam = team => ({
@@ -1712,8 +1720,9 @@
   }
 
   function startTimer() {
-    if (state.duration === 0) return;
     clearInterval(state.timerId);
+    state.timerId = null;
+    if (state.duration === 0) return;
     state.timerId = setInterval(() => {
       if (!state.running) return;
       if (onlineContext && state.deadline) {
@@ -1769,6 +1778,7 @@
   function applyOnlineSnapshot(snapshot) {
     if (!onlineContext || onlineContext.isHost || !snapshot?.teams) return;
 
+    const timerChanged = state.duration !== snapshot.duration || state.deadline !== (snapshot.deadline || null);
     state.ops = snapshot.ops;
     state.diff = snapshot.diff;
     state.duration = snapshot.duration;
@@ -1802,6 +1812,8 @@
       startTimer();
     } else if (snapshot.status === 'playing' && !state.running && state.countdownId === null) {
       state.running = true;
+      startTimer();
+    } else if (snapshot.status === 'playing' && timerChanged) {
       startTimer();
     }
     if (snapshot.status === 'finished' && !state.finished) {
@@ -1872,8 +1884,12 @@
     document.querySelectorAll('.keypad').forEach(pad => {
       const isPlayerPad = Number(pad.dataset.team) === onlineContext.team;
       pad.classList.toggle('online-disabled', !isPlayerPad);
+      pad.classList.toggle('online-hidden', !isPlayerPad);
       pad.querySelectorAll('button').forEach(button => { button.disabled = !isPlayerPad; });
     });
+    $('btn-settings').disabled = !onlineContext.isHost;
+    $('btn-settings').title = onlineContext.isHost ? 'Change match timer' : 'Only the host can change the match timer';
+    $('btn-restart').disabled = !onlineContext.isHost;
   }
 
   function clearPendingAnswer(teamId) {
@@ -1888,9 +1904,13 @@
     $('btn-rematch').hidden = false;
     $('btn-win-setup').textContent = '⚙ Setup';
     $('input-name-2').disabled = false;
+    $('btn-settings').disabled = false;
+    $('btn-settings').title = 'Game settings';
+    $('btn-restart').disabled = false;
     $('setup-mode-note').textContent = 'Two players share this device and take turns on their team keypads.';
     document.querySelectorAll('.keypad').forEach(pad => {
       pad.classList.remove('online-disabled');
+      pad.classList.remove('online-hidden');
       pad.querySelectorAll('button').forEach(button => { button.disabled = false; });
     });
   }
@@ -1990,29 +2010,117 @@
     chip.classList.add('active');
     const custom = chip.dataset.time === 'custom';
     $('custom-time-control').hidden = !custom;
-    if (!custom) state.duration = Number(chip.dataset.time);
-    else $('custom-duration-minutes').focus();
+    if (custom) $('custom-duration-minutes').focus();
+    else if (!setupModal.classList.contains('timer-edit-only')) state.duration = Number(chip.dataset.time);
   });
 
   $('btn-start-match').addEventListener('click', () => {
-    const customTimeSelected = document.querySelector('#time-chips .chip.active').dataset.time === 'custom';
-    if (customTimeSelected) {
+    const selectedTime = document.querySelector('#time-chips .chip.active').dataset.time;
+    if (selectedTime === 'custom') {
       const minutes = $('custom-duration-minutes').valueAsNumber;
       if (!Number.isInteger(minutes) || minutes < 1 || minutes > 180) {
         $('custom-duration-minutes').reportValidity();
         return;
       }
       state.duration = minutes * 60;
-    }
+    } else state.duration = Number(selectedTime);
+    liveSettingsBackup = null;
+    setupModal.classList.remove('timer-edit-only');
+    $('btn-cancel-timer-edit').hidden = true;
+    $('btn-apply-live-timer').hidden = true;
     sfx.init();
     startMatch();
+  });
+  $('btn-apply-live-timer').addEventListener('click', () => {
+    const selectedTime = document.querySelector('#time-chips .chip.active').dataset.time;
+    let duration = Number(selectedTime);
+    if (selectedTime === 'custom') {
+      const minutes = $('custom-duration-minutes').valueAsNumber;
+      if (!Number.isInteger(minutes) || minutes < 1 || minutes > 180) {
+        $('custom-duration-minutes').reportValidity();
+        return;
+      }
+      duration = minutes * 60;
+    }
+    const wasRunning = state.running;
+    const applyTimer = async () => {
+      try {
+        if (onlineContext) await onlineContext.onDurationChange(duration);
+        if (liveSettingsBackup) {
+          state.ops = liveSettingsBackup.ops;
+          state.diff = liveSettingsBackup.diff;
+          document.querySelectorAll('#ops-chips .chip').forEach(chip => {
+            chip.classList.toggle('active', state.ops.includes(chip.dataset.op));
+          });
+          document.querySelectorAll('#diff-chips .chip').forEach(chip => {
+            chip.classList.toggle('active', chip.dataset.diff === state.diff);
+          });
+        }
+        liveSettingsBackup = null;
+        state.duration = duration;
+        state.timeLeft = duration;
+        state.deadline = onlineContext && duration > 0 ? Date.now() + duration * 1000 : null;
+        renderTimer();
+        if (wasRunning) startTimer();
+        publishOnlineState();
+        setupModal.classList.add('hidden');
+        setupModal.classList.remove('timer-edit-only');
+        $('btn-cancel-timer-edit').hidden = true;
+        $('btn-apply-live-timer').hidden = true;
+      } catch (error) {
+        $('setup-mode-note').textContent = error?.message || 'Could not update the match time.';
+      }
+    };
+    void applyTimer();
   });
   $('btn-rematch').addEventListener('click', startMatch);
   $('btn-restart').addEventListener('click', startMatch);
   $('btn-settings').addEventListener('click', () => {
-    state.running = false;
-    clearInterval(state.timerId);
+    const isLiveEdit = state.running || state.countdownId !== null;
+    if (isLiveEdit && onlineContext && !onlineContext.isHost) return;
+    if (isLiveEdit) {
+      const duration = state.duration;
+      const timeValue = [60, 120, 0].includes(duration) ? String(duration) : 'custom';
+      document.querySelectorAll('#time-chips .chip').forEach(chip => {
+        chip.classList.toggle('active', chip.dataset.time === timeValue);
+      });
+      $('custom-time-control').hidden = timeValue !== 'custom';
+      if (timeValue === 'custom') $('custom-duration-minutes').value = String(Math.max(1, Math.round(duration / 60)));
+      $('setup-mode-note').textContent = 'The match continues while you edit. Applying a time restarts the clock; scores and questions stay unchanged.';
+      liveSettingsBackup = { ops: [...state.ops], diff: state.diff };
+      $('btn-cancel-timer-edit').hidden = false;
+      $('btn-apply-live-timer').hidden = false;
+      setupModal.classList.add('timer-edit-only');
+    } else {
+      state.running = false;
+      clearInterval(state.timerId);
+      liveSettingsBackup = null;
+      setupModal.classList.remove('timer-edit-only');
+      const durationChip = [60, 120, 0].includes(state.duration) ? String(state.duration) : 'custom';
+      document.querySelectorAll('#time-chips .chip').forEach(chip => {
+        chip.classList.toggle('active', chip.dataset.time === durationChip);
+      });
+      $('custom-time-control').hidden = durationChip !== 'custom';
+      if (durationChip === 'custom') $('custom-duration-minutes').value = String(Math.max(1, Math.round(state.duration / 60)));
+    }
     setupModal.classList.remove('hidden');
+  });
+  $('btn-cancel-timer-edit').addEventListener('click', () => {
+    setupModal.classList.add('hidden');
+    setupModal.classList.remove('timer-edit-only');
+    if (liveSettingsBackup) {
+      state.ops = liveSettingsBackup.ops;
+      state.diff = liveSettingsBackup.diff;
+      document.querySelectorAll('#ops-chips .chip').forEach(chip => {
+        chip.classList.toggle('active', state.ops.includes(chip.dataset.op));
+      });
+      document.querySelectorAll('#diff-chips .chip').forEach(chip => {
+        chip.classList.toggle('active', chip.dataset.diff === state.diff);
+      });
+    }
+    liveSettingsBackup = null;
+    $('btn-cancel-timer-edit').hidden = true;
+    $('btn-apply-live-timer').hidden = true;
   });
   $('btn-win-setup').addEventListener('click', () => {
     winModal.classList.add('hidden');

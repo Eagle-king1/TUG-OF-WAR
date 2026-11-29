@@ -23,8 +23,7 @@ const homeModal = $('home-modal');
 const setupModal = $('setup-modal');
 const onlineStatus = $('online-status');
 const config = window.__TUG_OF_WAR_FIREBASE_CONFIG__;
-const roomCodePattern = /^[A-HJ-NP-Z2-9]{12}$/;
-const roomCodeAlphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+const roomCodePattern = /^\d{4}$/;
 const roomLifetimeMs = 3 * 60 * 60 * 1000;
 const savedRoomKey = 'tug-of-war-room';
 
@@ -79,9 +78,12 @@ function friendlyError(error, fallback) {
 }
 
 function makeRoomCode() {
-  const bytes = new Uint8Array(12);
-  window.crypto.getRandomValues(bytes);
-  return Array.from(bytes, byte => roomCodeAlphabet[byte & 31]).join('');
+  const value = new Uint32Array(1);
+  const limit = 4_294_960_000;
+  do {
+    window.crypto.getRandomValues(value);
+  } while (value[0] >= limit);
+  return String(value[0] % 10_000).padStart(4, '0');
 }
 
 function roomPath(child = '') {
@@ -339,7 +341,8 @@ async function joinRoomSession(code, isHost, isRestore = false) {
       team: room.team,
       isHost: room.isHost,
       sendAnswer,
-      onStateChange: persistMatch
+      onStateChange: persistMatch,
+      onDurationChange: setRoomDuration
     });
     listenToRoom();
     showStatus(isRestore ? 'Previous room restored.' : room.isHost ? 'Room created. Share the code with one player.' : 'You joined the room.', 'success');
@@ -354,16 +357,25 @@ async function createRoom() {
     showStatus('Continue as a guest before creating a room.', 'error');
     return;
   }
-  const code = makeRoomCode();
-  const now = Date.now();
-  await set(ref(database, `rooms/${code}/meta`), {
-    hostUid: currentUser.uid,
-    status: 'lobby',
-    createdAt: now,
-    expiresAt: now + roomLifetimeMs,
-    duration: 60
-  });
-  await joinRoomSession(code, true);
+  for (let attempt = 0; attempt < 8; attempt++) {
+    const code = makeRoomCode();
+    const now = Date.now();
+    try {
+      await set(ref(database, `rooms/${code}/meta`), {
+        hostUid: currentUser.uid,
+        status: 'lobby',
+        createdAt: now,
+        expiresAt: now + roomLifetimeMs,
+        duration: 60
+      });
+    } catch (error) {
+      if (error?.code === 'PERMISSION_DENIED' || error?.code === 'permission-denied') continue;
+      throw error;
+    }
+    await joinRoomSession(code, true);
+    return;
+  }
+  throw new Error('Could not reserve a unique four-digit room code. Please try again.');
 }
 
 async function joinRoom() {
@@ -373,7 +385,7 @@ async function joinRoom() {
   }
   const code = $('room-code-input').value.trim().toUpperCase();
   if (!roomCodePattern.test(code)) {
-    showStatus('Enter a valid 12-character room code.', 'error');
+    showStatus('Enter a valid four-digit room code.', 'error');
     return;
   }
   await joinRoomSession(code, false);
@@ -414,16 +426,21 @@ async function startOnlineMatch() {
   }
 }
 
-async function updateRoomDuration(duration) {
-  if (!room?.isHost || room.meta.status !== 'lobby') return;
-  try {
-    await update(ref(database, roomPath('meta')), { duration });
-    room.meta.duration = duration;
-    renderRoster();
-    showStatus('Online match time updated.', 'success');
-  } catch (error) {
-    showStatus(friendlyError(error, 'Could not update the match time.'), 'error');
+async function setRoomDuration(duration) {
+  if (!room?.isHost || !['lobby', 'playing'].includes(room.meta.status)) {
+    throw new Error('Only the host can change the match time.');
   }
+  await update(ref(database, roomPath('meta')), { duration });
+  room.meta.duration = duration;
+  renderRoster();
+  showStatus('Online match time updated.', 'success');
+}
+
+function updateRoomDuration(duration) {
+  if (!room?.isHost || room.meta.status !== 'lobby') return;
+  void setRoomDuration(duration).catch(error => {
+    showStatus(friendlyError(error, 'Could not update the match time.'), 'error');
+  });
 }
 
 function chooseRoomDuration() {

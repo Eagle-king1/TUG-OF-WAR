@@ -216,7 +216,7 @@ The Firebase web API key and app identifiers are public client configuration aft
 
 - Sprint 1 (frontend foundation) is complete: Vite dev/build/preview, root entry, compatibility entry, local browser tests, and GitHub Pages workflow.
 - Sprint 2 (guest identity/profile) is implemented using Firebase Anonymous Auth and private profile rules.
-- Sprint 3 (private room/lobby) is implemented with 12-character invite codes, fixed blue/red seats, readiness, invite links, and host start.
+- Sprint 3 (private room/lobby) is implemented with four-digit invite codes, fixed blue/red seats, readiness, invite links, and host start. Four-digit codes are guessable without server-side rate limiting, so this is casual play only.
 - Sprint 4 (casual synchronized match) is implemented with host coordination, player-scoped answer actions, host-only state publication, private host recovery data, and refresh recovery.
 - Baseline V1 verification passed: 6 browser tests, the two-browser emulator flow, 3 database authorization tests, production build, and dependency audit (0 vulnerabilities). V1.1 adds focused tests for the new features.
 - GitHub Actions now runs local browser tests, emulator-backed multiplayer/rules tests, dependency audit, and the production build before deployment.

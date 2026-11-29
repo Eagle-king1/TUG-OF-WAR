@@ -37,7 +37,7 @@ test('@online two guest accounts join a private room and synchronize answers', a
   try {
     await enterGuestRoom(host, 'Host Player');
     await host.locator('#btn-create-room').click();
-    await expect(host.locator('#room-code-display')).toHaveText(/^[A-HJ-NP-Z2-9]{12}$/);
+    await expect(host.locator('#room-code-display')).toHaveText(/^\d{4}$/);
     const roomCode = await host.locator('#room-code-display').innerText();
     await host.locator('#online-duration').selectOption('custom');
     await host.locator('#online-custom-minutes').fill('3');
@@ -63,8 +63,11 @@ test('@online two guest accounts join a private room and synchronize answers', a
     await expect(guest.locator('#countdown-overlay')).toHaveClass(/hidden/, { timeout: 8000 });
     await expect(host.locator('#timer-text')).toHaveText('03:00');
     await expect(guest.locator('#timer-text')).toHaveText('03:00');
-    await expect(guest.locator('.keypad[data-team="1"] button[data-key="1"]')).toBeDisabled();
-    await expect(guest.locator('.keypad[data-team="2"] button[data-key="1"]')).toBeEnabled();
+    await expect(host.locator('.keypad[data-team="1"]')).toBeVisible();
+    await expect(host.locator('.keypad[data-team="2"]')).toBeHidden();
+    await expect(guest.locator('.keypad[data-team="1"]')).toBeHidden();
+    await expect(guest.locator('.keypad[data-team="2"]')).toBeVisible();
+    await expect(guest.locator('#btn-settings')).toBeDisabled();
 
     await answerCurrentQuestion(host, 1);
     await expect(host.locator('#score-1')).toHaveText('10', { timeout: 5000 });
@@ -74,9 +77,20 @@ test('@online two guest accounts join a private room and synchronize answers', a
     await expect(host.locator('#score-2')).toHaveText('10', { timeout: 5000 });
     await expect(guest.locator('#score-2')).toHaveText('10', { timeout: 5000 });
 
+    await host.locator('#btn-settings').click();
+    await host.locator('#time-chips [data-time="120"]').click();
+    await host.locator('#btn-apply-live-timer').click();
+    await expect(host.locator('#timer-text')).toHaveText('02:00');
+    await expect(guest.locator('#timer-text')).toHaveText('02:00', { timeout: 5000 });
+    await expect(host.locator('#score-1')).toHaveText('10');
+    await expect(host.locator('#score-2')).toHaveText('10');
+    await expect(guest.locator('#score-1')).toHaveText('10');
+    await expect(guest.locator('#score-2')).toHaveText('10');
+
     await host.reload();
     await expect(host.locator('#online-status')).not.toHaveText('', { timeout: 10_000 });
     await expect(host.locator('#home-modal')).toHaveClass(/hidden/, { timeout: 10_000 });
+    await expect(host.locator('#timer-text')).toHaveText('02:00');
     await expect(host.locator('#score-1')).toHaveText('10');
     await expect(host.locator('#score-2')).toHaveText('10');
     await answerCurrentQuestion(host, 1);

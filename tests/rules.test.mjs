@@ -40,9 +40,16 @@ test('room codes grant access only after a seat is claimed, and a room holds two
   const host = environment.authenticatedContext('host').database();
   const guest = environment.authenticatedContext('guest').database();
   const stranger = environment.authenticatedContext('stranger').database();
-  const code = 'ABCDEFGHJKLM';
+  const code = '1234';
   const now = Date.now();
 
+  await assertFails(set(ref(host, 'rooms/ABCD/meta'), {
+    hostUid: 'host',
+    status: 'lobby',
+    createdAt: now,
+    expiresAt: now + 60_000,
+    duration: 60
+  }));
   await assertSucceeds(set(ref(host, `rooms/${code}/meta`), {
     hostUid: 'host',
     status: 'lobby',
@@ -81,13 +88,16 @@ test('room codes grant access only after a seat is claimed, and a room holds two
   await assertFails(update(ref(guest, `rooms/${code}/meta`), { duration: 180 }));
   await assertFails(update(ref(host, `rooms/${code}/meta`), { duration: 10_801 }));
   await assertSucceeds(update(ref(host, `rooms/${code}/meta`), { status: 'playing' }));
+  await assertSucceeds(update(ref(host, `rooms/${code}/meta`), { duration: 0 }));
+  await assertFails(update(ref(guest, `rooms/${code}/meta`), { duration: 120 }));
+  await assertSucceeds(update(ref(host, `rooms/${code}/meta`), { duration: 120 }));
   await assertFails(set(ref(guest, `rooms/${code}/match`), { status: 'finished' }));
 });
 
 test('only the room host can publish match state or remove player actions', async () => {
   const host = environment.authenticatedContext('host').database();
   const guest = environment.authenticatedContext('guest').database();
-  const code = 'ABCDEFGHJKLM';
+  const code = '5678';
   const now = Date.now();
   const room = `rooms/${code}`;
 
