@@ -64,6 +64,8 @@ test('@online a multi-member room synchronizes player-owned answers and host set
     await expect(host.locator('#display-name')).toHaveValue('Host Maker', { timeout: 10_000 });
     await host.locator('#btn-create-room').click();
     await expect(host.locator('#room-code-display')).toHaveText(/^\d{4}$/);
+    await expect(host.locator('#room-capacity-total')).toHaveText('1/6 players · 5 spots open');
+    await expect(host.locator('#room-capacity-teams')).toHaveText('Blue 1/3 · Red 0/3');
     const roomCode = await host.locator('#room-code-display').innerText();
     await host.locator('#online-duration').selectOption('custom');
     await host.locator('#online-custom-minutes').fill('3');
@@ -78,6 +80,9 @@ test('@online a multi-member room synchronizes player-owned answers and host set
     await expect(guest.locator('#online-custom-minutes')).toHaveValue('3');
     await expect(host.locator('#room-roster .room-player')).toHaveCount(4);
     await expect(guest.locator('#room-roster .room-player')).toHaveCount(4);
+    await expect(host.locator('#room-capacity-total')).toHaveText('4/6 players · 2 spots open');
+    await expect(host.locator('#room-capacity-teams')).toHaveText('Blue 3/3 · Red 1/3');
+    await expect(guest.locator('#room-capacity-total')).toHaveText('4/6 players · 2 spots open');
     await expect(host.locator('#online-roster-1 .online-team-member')).toHaveCount(3);
     await expect(guest.locator('#btn-change-team')).toBeVisible();
 

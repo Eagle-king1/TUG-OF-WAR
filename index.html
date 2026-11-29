@@ -729,6 +729,19 @@
     display: grid;
     gap: 8px;
   }
+  .room-capacity {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 4px 12px;
+    padding: 10px 12px;
+    border-radius: 11px;
+    background: var(--surface-soft);
+    font-size: 0.82rem;
+    line-height: 1.35;
+  }
+  .room-capacity strong { font-weight: 750; }
+  .room-capacity span { color: var(--muted); }
   .room-player {
     display: flex;
     justify-content: space-between;
@@ -1230,6 +1243,10 @@
           <option value="0">Infinity</option>
         </select>
         <input id="online-custom-minutes" type="number" min="1" max="180" step="1" value="3" aria-label="Custom online match time in minutes" hidden />
+      </div>
+      <div class="room-capacity" id="room-capacity" aria-live="polite">
+        <strong id="room-capacity-total">Room capacity</strong>
+        <span id="room-capacity-teams"></span>
       </div>
       <div id="room-roster" class="room-roster" aria-live="polite"></div>
       <p class="online-note" id="lobby-guidance">Waiting for the other player to join.</p>

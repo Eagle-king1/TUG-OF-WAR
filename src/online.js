@@ -164,6 +164,13 @@ function renderRoster() {
   const players = Object.values(room.players ?? {});
   const bluePlayers = players.filter(player => player.team === 1);
   const redPlayers = players.filter(player => player.team === 2);
+  const teamLimit = room.schemaVersion >= 2 ? teamCapacity : 1;
+  const totalCapacity = teamLimit * teamKeys.length;
+  const openSpots = totalCapacity - players.length;
+  $('room-capacity-total').textContent = openSpots
+    ? `${players.length}/${totalCapacity} players · ${openSpots} ${openSpots === 1 ? 'spot' : 'spots'} open`
+    : `Room full · ${players.length}/${totalCapacity} players`;
+  $('room-capacity-teams').textContent = `Blue ${bluePlayers.length}/${teamLimit} · Red ${redPlayers.length}/${teamLimit}`;
   const allReady = bluePlayers.length > 0 && redPlayers.length > 0 && players.every(player => player.ready);
   const inLobby = room.meta?.status === 'lobby';
   const currentPlayer = room.players?.[currentUser?.uid];
