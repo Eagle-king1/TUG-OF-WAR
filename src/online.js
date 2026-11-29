@@ -109,7 +109,8 @@ function clearRoom() {
   $('room-actions').hidden = !currentUser || !currentName;
   $('btn-lobby').hidden = true;
   $('btn-return-match').hidden = true;
-  window.TugOfWar.setLocalMode();
+  window.TugOfWar.exitOnlineRoom();
+  showHome();
 }
 
 function renderRoster() {
@@ -154,7 +155,7 @@ function renderRoster() {
   $('btn-start-online').hidden = !room.isHost || !inLobby;
   $('btn-start-online').disabled = !allReady;
   $('btn-return-match').hidden = inLobby;
-  $('btn-leave-room').disabled = room.meta?.status === 'playing';
+  $('btn-leave-room').disabled = false;
 
   if (room.meta?.status === 'playing') {
     $('lobby-guidance').textContent = 'The match is live. Return to it whenever you are ready.';
@@ -213,9 +214,16 @@ function listenToRoom() {
   }, error => showStatus(friendlyError(error, 'Could not read the room state.'), 'error')));
 
   roomUnsubscribers.push(onValue(playersRef, snapshot => {
-    room.players = snapshot.val() ?? {};
+    const previousPlayers = room.players;
+    const nextPlayers = snapshot.val() ?? {};
+    const guestLeftActiveMatch = room.isHost && room.meta?.status === 'playing'
+      && previousPlayers.red && !nextPlayers.red;
+    room.players = nextPlayers;
     renderRoster();
     attachHostActionListener(room.players);
+    if (guestLeftActiveMatch) {
+      void closeRoomAfterGuestLeaves();
+    }
   }, error => showStatus(friendlyError(error, 'Could not read the room roster.'), 'error')));
 
   roomUnsubscribers.push(onValue(matchRef, snapshot => {
@@ -490,19 +498,37 @@ async function shareGame() {
 }
 
 async function leaveRoom() {
-  if (!room || room.meta.status === 'playing') return;
-  const roomRef = ref(database, `rooms/${room.code}`);
+  if (!room) return;
+  const activeRoom = room;
+  const roomRef = ref(database, `rooms/${activeRoom.code}`);
   try {
-    if (room.isHost) {
-      await remove(ref(database, `hostStates/${room.code}`));
+    if (activeRoom.isHost) {
+      if (activeRoom.meta.status === 'playing') {
+        await update(ref(database, `rooms/${activeRoom.code}/meta`), { status: 'finished' });
+      }
+      await remove(ref(database, `hostStates/${activeRoom.code}`));
       await remove(roomRef);
     } else {
-      await remove(ref(database, roomPath(`players/${room.seat}`)));
+      await remove(ref(database, `rooms/${activeRoom.code}/players/${activeRoom.seat}`));
     }
     clearRoom();
     showStatus('You left the room.', 'success');
   } catch (error) {
     showStatus(friendlyError(error, 'Could not leave the room.'), 'error');
+  }
+}
+
+async function closeRoomAfterGuestLeaves() {
+  if (!room?.isHost || room.meta.status !== 'playing') return;
+  const code = room.code;
+  try {
+    await update(ref(database, `rooms/${code}/meta`), { status: 'finished' });
+    await remove(ref(database, `hostStates/${code}`));
+    await remove(ref(database, `rooms/${code}`));
+    clearRoom();
+    showStatus('The other player left. The room has been closed.', 'success');
+  } catch (error) {
+    showStatus(friendlyError(error, 'Could not close the room after the other player left.'), 'error');
   }
 }
 

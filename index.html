@@ -652,6 +652,14 @@
     font-weight: 750;
     cursor: pointer;
   }
+  .online-actions > button,
+  .pause-modal > button {
+    min-width: 0;
+    max-width: 100%;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    line-height: 1.25;
+  }
   .online-status {
     min-height: 20px;
     margin: 0;
@@ -2239,6 +2247,21 @@
     getOnlineSnapshot,
     restoreOnlineHostSnapshot,
     setComputerMode,
+    exitOnlineRoom() {
+      clearInterval(state.timerId);
+      clearInterval(state.countdownId);
+      clearTimeout(computerTurnId);
+      state.timerId = null;
+      state.countdownId = null;
+      state.running = false;
+      state.finished = false;
+      state.deadline = null;
+      countdownOverlay.classList.add('hidden');
+      pauseModal.classList.add('hidden');
+      setupModal.classList.add('hidden');
+      winModal.classList.add('hidden');
+      setLocalMode();
+    },
     setLocalMode,
     setOnlineContext,
     startOnlineMatch(blueName, redName, duration = 60) {

@@ -165,4 +165,9 @@ test('only the room host can publish match state or remove player actions', asyn
     createdAt: now
   }));
   await assertSucceeds(remove(ref(host, `${room}/actions/guest/action-1`)));
+  await assertFails(remove(ref(host, `${room}/players/red`)));
+  await assertSucceeds(remove(ref(guest, `${room}/players/red`)));
+  await assertSucceeds(update(ref(host, `${room}/meta`), { status: 'finished' }));
+  await assertSucceeds(remove(ref(host, `hostStates/${code}`)));
+  await assertSucceeds(remove(ref(host, room)));
 });

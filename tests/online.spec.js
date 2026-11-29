@@ -101,6 +101,25 @@ test('@online two guest accounts join a private room and synchronize answers', a
     await answerCurrentQuestion(host, 1);
     await expect(host.locator('#score-1')).toHaveText('20', { timeout: 5000 });
     await expect(guest.locator('#score-1')).toHaveText('20', { timeout: 5000 });
+
+    await guest.evaluate(() => history.back());
+    await expect(guest.locator('#pause-modal')).toBeVisible();
+    await guest.locator('#btn-pause-leave').click();
+    await guest.setViewportSize({ width: 320, height: 812 });
+    await expect(guest.locator('#home-modal')).not.toHaveClass(/hidden/);
+    await expect(guest.locator('#btn-leave-room')).toBeEnabled();
+    const leaveButtonFits = await guest.locator('#btn-leave-room').evaluate(button => {
+      const rect = button.getBoundingClientRect();
+      const modal = document.querySelector('.online-home').getBoundingClientRect();
+      return rect.left >= modal.left && rect.right <= modal.right
+        && button.scrollWidth <= button.clientWidth;
+    });
+    expect(leaveButtonFits).toBe(true);
+    await guest.locator('#btn-leave-room').click();
+    await expect(guest.locator('#room-panel')).toBeHidden();
+    await expect(guest.locator('#online-status')).toContainText('left the room');
+    await expect(host.locator('#room-panel')).toBeHidden({ timeout: 5000 });
+    await expect(host.locator('#home-modal')).not.toHaveClass(/hidden/);
   } finally {
     await hostContext.close();
     await guestContext.close();
