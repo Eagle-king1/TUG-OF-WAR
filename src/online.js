@@ -141,7 +141,7 @@ function renderRoster() {
   if (document.activeElement !== customDurationInput && isCustomDuration) {
     customDurationInput.value = String(duration / 60);
   }
-  const canEditDuration = room.isHost && room.meta?.status === 'lobby';
+  const canEditDuration = room.isHost && ['lobby', 'finished'].includes(room.meta?.status);
   durationSelect.disabled = !canEditDuration;
   customDurationInput.disabled = !canEditDuration;
 
@@ -173,10 +173,13 @@ function renderRoster() {
   $('room-capacity-teams').textContent = `Blue ${bluePlayers.length}/${teamLimit} · Red ${redPlayers.length}/${teamLimit}`;
   const allReady = bluePlayers.length > 0 && redPlayers.length > 0 && players.every(player => player.ready);
   const inLobby = room.meta?.status === 'lobby';
+  const finished = room.meta?.status === 'finished';
   const currentPlayer = room.players?.[currentUser?.uid];
   $('btn-ready').textContent = currentPlayer?.ready ? 'Ready ✓' : "I'm ready";
+  $('btn-ready').hidden = !inLobby;
   $('btn-ready').disabled = !inLobby;
-  $('btn-start-online').hidden = !room.isHost || !inLobby;
+  $('btn-start-online').hidden = !room.isHost || (!inLobby && !finished);
+  $('btn-start-online').textContent = finished ? 'Play again' : 'Start match';
   $('btn-start-online').disabled = !allReady;
   $('btn-return-match').hidden = inLobby;
   $('btn-change-team').hidden = room.schemaVersion < 2 || room.isHost || !inLobby;
@@ -186,7 +189,9 @@ function renderRoster() {
   if (room.meta?.status === 'playing') {
     $('lobby-guidance').textContent = 'The match is live. Return to it whenever you are ready.';
   } else if (room.meta?.status === 'finished') {
-    $('lobby-guidance').textContent = 'This match has ended. Leave the room to start a new one.';
+    $('lobby-guidance').textContent = room.isHost
+      ? 'Match finished. Change the time if you like, then play again in this room.'
+      : 'Match finished. Waiting for the host to start another game in this room.';
   } else if (!bluePlayers.length || !redPlayers.length) {
     $('lobby-guidance').textContent = 'Both teams need at least one player. Share the invite code to fill the other team.';
   } else if (allReady) {
@@ -586,6 +591,12 @@ async function startOnlineMatch() {
   }
   room.startedLocally = true;
   try {
+    if (room.meta.status === 'finished') {
+      await Promise.all([
+        remove(ref(database, roomPath('match'))),
+        remove(ref(database, `hostStates/${room.code}`))
+      ]);
+    }
     await update(ref(database, roomPath('meta')), { status: 'playing' });
     room.meta.status = 'playing';
     renderRoster();
@@ -598,7 +609,7 @@ async function startOnlineMatch() {
 }
 
 async function setRoomDuration(duration) {
-  if (!room?.isHost || !['lobby', 'playing'].includes(room.meta.status)) {
+  if (!room?.isHost || !['lobby', 'playing', 'finished'].includes(room.meta.status)) {
     throw new Error('Only the host can change the match time.');
   }
   await update(ref(database, roomPath('meta')), { duration });
@@ -608,7 +619,7 @@ async function setRoomDuration(duration) {
 }
 
 function updateRoomDuration(duration) {
-  if (!room?.isHost || room.meta.status !== 'lobby') return;
+  if (!room?.isHost || !['lobby', 'finished'].includes(room.meta.status)) return;
   void setRoomDuration(duration).catch(error => {
     showStatus(friendlyError(error, 'Could not update the match time.'), 'error');
   });

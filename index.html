@@ -2047,6 +2047,14 @@
   function applyOnlineSnapshot(snapshot) {
     if (!onlineContext || onlineContext.isHost || !snapshot?.teams) return;
 
+    if (snapshot.status === 'countdown' && state.finished) {
+      state.finished = false;
+      state.winner = null;
+      state.endReason = '';
+      onlineContext.countdownStarted = false;
+      winModal.classList.add('hidden');
+    }
+
     const timerChanged = state.duration !== snapshot.duration || state.deadline !== (snapshot.deadline || null);
     state.ops = snapshot.ops;
     state.diff = snapshot.diff;

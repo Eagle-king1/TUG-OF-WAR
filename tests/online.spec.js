@@ -176,7 +176,25 @@ test('@online a multi-member room synchronizes player-owned answers and host set
         && button.clientWidth > 200 && button.scrollWidth <= button.clientWidth;
     });
     expect(returnButtonFits).toBe(true);
-    await guest.locator('#btn-win-setup').click();
+
+    await host.locator('#btn-win-setup').click();
+    await expect(host.locator('#home-modal')).not.toHaveClass(/hidden/);
+    await expect(host.locator('#online-duration')).toBeEnabled();
+    await expect(host.locator('#btn-start-online')).toHaveText('Play again');
+    await host.locator('#online-duration').selectOption('60');
+    await expect(host.locator('#online-status')).toContainText('match time updated');
+    await host.locator('#online-duration').selectOption('120');
+    await expect(host.locator('#online-status')).toContainText('match time updated');
+    await host.locator('#btn-start-online').click();
+    await expect(host.locator('#home-modal')).toHaveClass(/hidden/, { timeout: 8000 });
+    await expect(guest.locator('#win-modal')).toHaveClass(/hidden/, { timeout: 8000 });
+    await expect(guest.locator('#home-modal')).toHaveClass(/hidden/, { timeout: 8000 });
+    await expect(host.locator('#timer-text')).toHaveText('02:00');
+    await expect(guest.locator('#timer-text')).toHaveText('02:00');
+    await expect(host.locator('#score-1')).toHaveText('0');
+    await expect(guest.locator('#score-1')).toHaveText('0');
+
+    await guest.locator('#btn-lobby').click();
     await expect(guest.locator('#home-modal')).not.toHaveClass(/hidden/);
     await expect(guest.locator('#btn-leave-room')).toBeEnabled();
     const leaveButtonFits = await guest.locator('#btn-leave-room').evaluate(button => {
@@ -189,8 +207,8 @@ test('@online a multi-member room synchronizes player-owned answers and host set
     await guest.locator('#btn-leave-room').click();
     await expect(guest.locator('#room-panel')).toBeHidden();
     await expect(guest.locator('#online-status')).toContainText('left the room');
-    await expect(host.locator('#room-panel')).toBeHidden({ timeout: 5000 });
-    await expect(host.locator('#home-modal')).not.toHaveClass(/hidden/);
+    await expect(host.locator('#room-capacity-total')).toHaveText('3/6 players · 3 spots open');
+    await expect(host.locator('#btn-start-online')).toBeDisabled();
   } finally {
     await hostContext.close();
     await guestContext.close();

@@ -29,7 +29,7 @@ npm audit            # Check dependency advisories
 - **Play the computer:** Play Team Blue while the computer answers for Team Red.
 - **Online with a friend:** Continue as a guest, create or join a private room with its four-digit code/link, ready up, and play.
 
-All modes support 1 minute, 2 minutes, a custom duration from 1–180 minutes, or infinity. In online rooms, the host selects the shared match time in the lobby and can change it during play; applying a change resets the clock for both players without resetting scores or questions.
+All modes support 1 minute, 2 minutes, a custom duration from 1–180 minutes, or infinity. In online rooms, the host selects the shared match time in the lobby, can change it during play, and can choose a new duration after a match ends. Applying a change during play resets the clock without resetting scores or questions; the host can start another match in the same room with the same roster.
 
 Use **Share this game** to share the site URL. In a room, **Copy invite link** shares a link containing the room code.
 
@@ -41,7 +41,7 @@ On phones, browser Back/swipe navigates within the app instead of closing it. Du
 2. Create a private room and share its code/link, or enter a friend's code.
 3. In a V2 room, choose a team with an available slot (up to three players per team); full teams cannot be selected. V1 rooms remain supported with their original one-player-per-team seats.
 4. Every player readies up; the host starts after both teams have at least one ready player. Each online player answers their own question on their device. Correct answers contribute to their shared team score.
-5. The host chooses the shared time limit. Answers and match progress synchronize live. A host refresh can recover the match from its private state snapshot.
+5. The host chooses the shared time limit. Answers and match progress synchronize live. A host refresh can recover the match from its private state snapshot. After a match ends, the host can change the time and play again in the same room.
 
 Anonymous identities are tied to the browser and cannot be recovered on another device. Local play remains available without Firebase configuration.
 

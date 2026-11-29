@@ -288,6 +288,11 @@ test('V2 rooms cap each team at three slots and only accept player-owned answers
     questionId: 'stale-q',
     createdAt: now
   }));
+  await assertSucceeds(update(ref(host, `${room}/meta`), { status: 'finished' }));
+  await assertSucceeds(update(ref(host, `${room}/meta`), { duration: 120 }));
+  await assertFails(update(ref(redOne, `${room}/meta`), { duration: 60 }));
+  await assertSucceeds(remove(ref(host, `${room}/match`)));
+  await assertSucceeds(update(ref(host, `${room}/meta`), { status: 'playing' }));
   await assertFails(remove(ref(host, `${room}/members/blue/1`)));
   await assertFails(remove(ref(redOne, `${room}/availability/red/1`)));
   await assertSucceeds(remove(ref(redOne, `${room}/members/red/1`)));
