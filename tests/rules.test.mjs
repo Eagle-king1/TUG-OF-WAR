@@ -269,8 +269,9 @@ test('V2 rooms cap each team at three slots and only accept player-owned answers
     }
   };
   await assertSucceeds(update(ref(blueTwo, `${room}/members/blue/2`), { ready: true }));
-  await assertSucceeds(update(ref(blueThree, `${room}/members/blue/3`), { ready: true }));
   await assertSucceeds(update(ref(redOne, `${room}/members/red/1`), { ready: true }));
+  await assertFails(update(ref(host, `${room}/meta`), { status: 'playing' }));
+  await assertSucceeds(update(ref(blueThree, `${room}/members/blue/3`), { ready: true }));
   await assertSucceeds(update(ref(host, `${room}/meta`), { status: 'playing' }));
   await assertSucceeds(set(ref(host, `${room}/match`), match));
   await assertSucceeds(set(ref(redOne, `${room}/actions/v2-red-one/action-1`), {
@@ -294,7 +295,8 @@ test('V2 rooms cap each team at three slots and only accept player-owned answers
   await assertSucceeds(remove(ref(host, `${room}/match`)));
   await assertSucceeds(update(ref(host, `${room}/meta`), { status: 'playing' }));
   await assertFails(remove(ref(host, `${room}/members/blue/1`)));
-  await assertFails(remove(ref(redOne, `${room}/availability/red/1`)));
+  await assertFails(remove(ref(stranger, `${room}/availability/red/1`)));
+  await assertSucceeds(remove(ref(redOne, `${room}/availability/red/1`)));
   await assertSucceeds(remove(ref(redOne, `${room}/members/red/1`)));
 });
 
@@ -336,4 +338,41 @@ test('only one player can claim a contested final team slot', async () => {
   ]);
   assert.equal(claims.filter(result => result.status === 'fulfilled').length, 1);
   assert.equal(claims.filter(result => result.status === 'rejected').length, 1);
+});
+
+test('only the host can close an active room on disconnect', async () => {
+  const host = environment.authenticatedContext('disconnect-host').database();
+  const guest = environment.authenticatedContext('disconnect-guest').database();
+  const code = '8642';
+  const room = `rooms/${code}`;
+  const now = Date.now();
+
+  await assertSucceeds(set(ref(host, `${room}/meta`), {
+    hostUid: 'disconnect-host',
+    schemaVersion: 2,
+    status: 'lobby',
+    createdAt: now,
+    expiresAt: now + 60_000,
+    duration: 60
+  }));
+  await assertSucceeds(set(ref(host, `${room}/members/blue/1`), {
+    uid: 'disconnect-host',
+    displayName: 'Host',
+    team: 1,
+    ready: true,
+    joinedAt: now
+  }));
+  await assertSucceeds(set(ref(host, `${room}/availability/blue/1`), true));
+  await assertSucceeds(set(ref(guest, `${room}/members/red/1`), {
+    uid: 'disconnect-guest',
+    displayName: 'Guest',
+    team: 2,
+    ready: true,
+    joinedAt: now
+  }));
+  await assertSucceeds(set(ref(guest, `${room}/availability/red/1`), true));
+  await assertSucceeds(update(ref(host, `${room}/meta`), { status: 'playing' }));
+
+  await assertFails(remove(ref(guest, room)));
+  await assertSucceeds(remove(ref(host, room)));
 });

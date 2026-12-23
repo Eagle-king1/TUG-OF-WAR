@@ -2,7 +2,7 @@
 
 A two-team arithmetic game with local play and casual online matches. The production entry point is `index.html`; `ai_studio_code.html` remains as a compatibility entry point.
 
-The current deployed release is **1.2.3**. Version 2 multi-member online play is implemented and verified locally, but has not been deployed.
+The deployed app includes V2 multi-member online play. The package version remains **1.2.3** and needs reconciliation with the deployed feature set.
 
 ## Run locally
 
@@ -39,11 +39,11 @@ On phones, browser Back/swipe navigates within the app instead of closing it. Du
 
 1. A guest display name is prefilled automatically; edit it if you prefer, then continue. Firebase Anonymous Auth creates and restores the browser's guest identity and saved name.
 2. Create a private room and share its code/link, or enter a friend's code.
-3. In a V2 room, choose a team with an available slot (up to three players per team); full teams cannot be selected. V1 rooms remain supported with their original one-player-per-team seats.
+3. In a V2 room, you are automatically assigned to the least-populated team with space; ties go to Red so the first player joining a Blue host starts on the opposing side. You can switch teams in the lobby if another slot is open. V1 rooms remain supported with their original one-player-per-team seats.
 4. Every player readies up; the host starts after both teams have at least one ready player. Each online player answers their own question on their device. Correct answers contribute to their shared team score.
-5. The host chooses the shared time limit. Answers and match progress synchronize live. A host refresh can recover the match from its private state snapshot. After a match ends, the host can change the time and play again in the same room.
+5. The host chooses the shared time limit. Answers and match progress synchronize live. After a match ends, the host can change the time and play again in the same room. Reloading, closing the tab, or losing the database connection counts as leaving: a guest releases their seat, while a host disconnect closes the room for everyone. Reload returns to the app home; rejoin with the room code if the room is still open.
 
-Anonymous identities are tied to the browser and cannot be recovered on another device. Local play remains available without Firebase configuration.
+Anonymous identities are tied to the browser and cannot be recovered on another device. Reload clears the active room session but keeps the guest profile/name in that browser. Local play remains available without Firebase configuration.
 
 Room codes are four digits and code-only by design. That means only 10,000 possible codes, and Firebase Spark has no server-side rate limiting here; codes can be guessed. Use this only for casual play, and do not share sensitive information in rooms. The host coordinates online play, so matches are not cheat-proof or suitable for ranked play.
 
@@ -82,4 +82,4 @@ The GitHub Actions workflow in `.github/workflows/deploy-pages.yml` runs local b
 
 The repository owner must enable **Settings → Pages → Build and deployment → GitHub Actions**. The workflow also needs the six required Actions secrets above. V1 is deployed and has passed a live two-browser smoke test at [the GitHub Pages site](https://eagle-king1.github.io/TUG-OF-WAR/).
 
-See [master-plan.md](./master-plan.md) for milestones, Spark limitations, release gates, and the V2 team rules. See [notes.md](./notes.md) for architecture decisions.
+See the [app QA checklist](./docs/app-qa-checklist.md) for a comprehensive review across product and operational parameters; [master-plan.md](./master-plan.md) for milestones, Spark limitations, release gates, and V2 team rules; [notes.md](./notes.md) for architecture decisions; the [automated test coverage matrix](./docs/automated-test-coverage-matrix.md) for existing checks and automation gaps; and the [failure checklist and remediation plan](./docs/failure-checklist-and-remediation-plan.md) for the risk review and prioritized follow-up.

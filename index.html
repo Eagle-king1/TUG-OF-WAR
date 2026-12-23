@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <meta name="theme-color" content="#171816" />
 <link rel="icon" type="image/svg+xml" href="./logo.svg" />
 <title>Tug of War: Math Arena</title>
@@ -971,6 +971,14 @@
   @media (max-width: 360px) {
     .icon-btn { width: 38px; min-width: 38px; min-height: 38px; }
     .top-controls { gap: 3px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      scroll-behavior: auto !important;
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+    }
   }
 </style>
 </head>
@@ -2031,14 +2039,32 @@
       return tm.attempts ? Math.round((tm.correct / tm.attempts) * 100) : 0;
     };
 
-    $('stats-grid').innerHTML = [1, 2].map(t => `
-      <div class="stat-card" style="border-top:3px solid var(--t${t})">
-        <div style="font-weight:900; margin-bottom:6px;">${state.teams[t].name}</div>
-        <div>Correct: <b>${state.teams[t].correct}</b></div>
-        <div>Accuracy: <b>${acc(t)}%</b></div>
-        <div>Best Streak: <b>${state.teams[t].bestStreak} 🔥</b></div>
-      </div>
-    `).join('');
+    const statsGrid = $('stats-grid');
+    statsGrid.replaceChildren();
+    [1, 2].forEach(t => {
+      const team = state.teams[t];
+      const card = document.createElement('div');
+      card.className = 'stat-card';
+      card.style.borderTop = `3px solid var(--t${t})`;
+      const name = document.createElement('div');
+      name.style.fontWeight = '900';
+      name.style.marginBottom = '6px';
+      name.textContent = team.name;
+      card.append(name);
+
+      [
+        ['Correct: ', team.correct],
+        ['Accuracy: ', `${acc(t)}%`],
+        ['Best Streak: ', `${team.bestStreak} 🔥`]
+      ].forEach(([label, value]) => {
+        const row = document.createElement('div');
+        const strong = document.createElement('b');
+        strong.textContent = value;
+        row.append(document.createTextNode(label), strong);
+        card.append(row);
+      });
+      statsGrid.append(card);
+    });
 
     setTimeout(() => winModal.classList.remove('hidden'), 350);
     publishOnlineState();
@@ -2114,67 +2140,6 @@
     if (snapshot.status === 'finished' && !state.finished) {
       state.running = false;
       endMatch(snapshot.winner, snapshot.reason);
-    }
-  }
-
-  function restoreOnlineHostSnapshot(snapshot) {
-    if (!onlineContext?.isHost || !snapshot?.teams) return;
-    state.ops = snapshot.ops;
-    state.diff = snapshot.diff;
-    state.duration = snapshot.duration;
-    state.timeLeft = snapshot.timeLeft;
-    state.deadline = snapshot.deadline || null;
-    state.ropePos = snapshot.ropePos;
-    const incomingPlayers = snapshot.players ?? Object.fromEntries((onlineContext.players ?? []).map(player => {
-      const team = snapshot.teams[player.team];
-      return [player.uid, {
-        ...player,
-        streak: team.streak,
-        bestStreak: team.bestStreak,
-        attempts: team.attempts,
-        correct: team.correct,
-        locked: false,
-        question: team.question ? { ...team.question } : null
-      }];
-    }));
-    state.players = Object.fromEntries(Object.entries(incomingPlayers).map(([uid, player]) => [uid, {
-      ...player,
-      input: '',
-      question: player.question ? { ...player.question } : null
-    }]));
-    onlineContext.players = Object.values(state.players);
-    [1, 2].forEach(t => {
-      const incoming = snapshot.teams[t];
-      Object.assign(state.teams[t], {
-        name: incoming.name,
-        score: incoming.score,
-        streak: incoming.streak,
-        bestStreak: incoming.bestStreak,
-        attempts: incoming.attempts,
-        correct: incoming.correct,
-        input: '',
-        locked: false,
-        question: incoming.question ? { ...incoming.question } : null
-      });
-      renderTeam(t);
-    });
-    state.finished = snapshot.status === 'finished';
-    state.winner = snapshot.winner < 0 ? null : snapshot.winner;
-    state.endReason = snapshot.reason;
-    state.running = snapshot.status === 'playing';
-    $('diff-label').textContent = `${state.diff.toUpperCase()} • ${state.ops.join(' ')}`;
-    renderArena();
-    renderTimer();
-
-    if (snapshot.status === 'countdown') {
-      runCountdown();
-    } else if (snapshot.status === 'playing') {
-      $('home-modal').classList.add('hidden');
-      startTimer();
-    } else if (snapshot.status === 'finished') {
-      suppressOnlinePublish = true;
-      endMatch(snapshot.winner, snapshot.reason);
-      suppressOnlinePublish = false;
     }
   }
 
@@ -2480,7 +2445,6 @@
     applyRemoteAnswer,
     clearPendingAnswer,
     getOnlineSnapshot,
-    restoreOnlineHostSnapshot,
     removeOnlinePlayer(playerId, remainingPlayers) {
       if (!onlineContext?.isHost || !state.players[playerId]) return;
       const departed = state.players[playerId];

@@ -57,6 +57,21 @@ test('app brand and browser tab use the game logo', async ({ page }) => {
   await expect(logo).toBeVisible();
   await expect(page.locator('link[rel="icon"]')).toHaveAttribute('href', './logo.svg');
   await expect.poll(() => logo.evaluate(image => image.complete && image.naturalWidth > 0)).toBe(true);
+  await expect(page.locator('meta[name="viewport"]')).not.toHaveAttribute('content', /user-scalable=no|maximum-scale=1/);
+});
+
+test('victory stats render player-entered team names as text', async ({ page }) => {
+  await openLocalGame(page);
+  await page.locator('#input-name-1').fill('<b>Blue</b>');
+  await startSelectedMatch(page);
+
+  for (let pull = 0; pull < 4; pull++) await answerCurrentQuestion(page, 1);
+
+  await expect(page.locator('#win-modal')).not.toHaveClass(/hidden/);
+  await expect(page.locator('#winner-title')).toHaveText('<b>Blue</b> Wins!');
+  await expect(page.locator('.stat-card > div').first()).toHaveText('<b>Blue</b>');
+  await expect(page.locator('#stats-grid .stat-card:first-child b')).toHaveCount(3);
+  await expect(page.locator('#stats-grid .stat-card:first-child > div:first-child b')).toHaveCount(0);
 });
 
 test('setup, keypad feedback, scoring, streak power, knockout, rematch, and controls', async ({ page }) => {
