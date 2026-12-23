@@ -80,7 +80,7 @@ Turn the existing two-team math game into a deployed, two-player online game whi
 - Restrictive Realtime Database rules so participants can only submit their own answer actions and cannot directly rewrite another player's profile or room membership.
 - A host-client coordinator that shares questions and match state to both authorized players.
 - Realtime publication of public match state and a host-only answer-bearing recovery snapshot.
-- Reconnect recovery, host-only match-state writes, and player-scoped answer actions.
+- Host-only match-state writes and player-scoped answer actions. Room recovery after reload was intentionally removed: a guest disconnect releases their seat and a host disconnect closes the room.
 - Clear product disclosure that a room host controls the shared game state and can cheat; do not describe Spark-only matches as server-authoritative or competition-grade.
 
 **Exit checks**
@@ -103,7 +103,7 @@ Turn the existing two-team math game into a deployed, two-player online game whi
 
 **Exit checks**
 
-- Refreshing or briefly disconnecting does not duplicate a player or corrupt a match.
+- Reload returns to home and clears the active room session; server-side disconnect cleanup releases guest seats or closes host-owned rooms.
 - Both players agree before a rematch begins.
 - Only authorized participants can read private match details.
 
@@ -131,7 +131,7 @@ Turn the existing two-team math game into a deployed, two-player online game whi
 - Random matchmaking, friend lists, ratings, leaderboards, spectators, tournaments, classroom dashboards, assignments, moderation, and analytics.
 - Add these only after the private-room loop is stable and real-user feedback validates the need.
 
-## Version 2 — Multi-member teams (implementation complete; deployment pending)
+## Version 2 — Multi-member teams (deployed; operational hardening ongoing)
 
 V2 retains private four-digit rooms and adds player-selected teams while preserving V1 local/computer play and compatibility with unexpired V1 rooms.
 
@@ -149,9 +149,9 @@ V2 retains private four-digit rooms and adds player-selected teams while preserv
 - A correct answer adds one team pull, with the existing personal streak power rule applied per player. Team score and match totals are shared.
 - Public match snapshots contain each player's question text and ID but never the answer. The host-only recovery snapshot holds answer keys.
 - If a non-host leaves during a match, their state is removed; the opposing team wins by forfeit if the departing player was the last member on their team. The host still coordinates the casual match, so this is not cheat-proof or suitable for ranked play.
-- Test coverage includes uneven rosters, full-team exclusion, last-slot races, player-owned answer actions, host recovery, leaving, and V1 compatibility.
+- Test coverage includes uneven rosters, full-team exclusion, last-slot races, player-owned answer actions, disconnect cleanup, leaving, and V1 compatibility.
 
-These are the implemented V2 product rules. Match play remains intentionally simple and Spark-compatible; synchronized-round scoring and competitive server authority are out of scope.
+These V2 product rules are deployed. Match play remains intentionally simple and Spark-compatible; synchronized-round scoring and competitive server authority are out of scope.
 
 ## Risks and decisions to revisit
 
@@ -217,14 +217,14 @@ The Firebase web API key and app identifiers are public client configuration aft
 - Sprint 1 (frontend foundation) is complete: Vite dev/build/preview, root entry, compatibility entry, local browser tests, and GitHub Pages workflow.
 - Sprint 2 (guest identity/profile) is implemented using Firebase Anonymous Auth and private profile rules.
 - Sprint 3 (private room/lobby) is implemented with four-digit invite codes, fixed blue/red seats, readiness, invite links, and host start. Four-digit codes are guessable without server-side rate limiting, so this is casual play only.
-- Sprint 4 (casual synchronized match) is implemented with host coordination, player-scoped answer actions, host-only state publication, private host recovery data, and refresh recovery.
-- V2 implementation is complete and verified locally: fixed three-slot teams, capacity-aware team selection, lobby team switching, individual questions/actions, team score aggregation, and legacy V1 room compatibility. Deployment is pending.
+- Sprint 4 (casual synchronized match) is implemented with host coordination, player-scoped answer actions, host-only state publication, and private host-only answer snapshots. Refresh recovery is intentionally not supported.
+- V2 is deployed and verified: fixed three-slot teams, capacity-aware team selection, lobby team switching, individual questions/actions, team score aggregation, same-room rematches, and legacy V1 room compatibility. Continue production smoke tests and operational hardening.
 - Baseline V1 verification passed: 6 browser tests, the two-browser emulator flow, 3 database authorization tests, production build, and dependency audit (0 vulnerabilities). V1.1 adds focused tests for the new features.
 - GitHub Actions now runs local browser tests, emulator-backed multiplayer/rules tests, dependency audit, and the production build before deployment.
-- V1 frontend source and corrected Firebase client configuration are deployed to GitHub Pages by successful workflow run `46160078753`.
-- Production Realtime Database rules were updated for custom duration and deployed after emulator verification. A live two-browser smoke test passed for guest sign-in, private room create/join, shared custom timing, synchronized answers, and host refresh recovery.
+- V1 frontend source and corrected Firebase client configuration were initially deployed to GitHub Pages by successful workflow run `46160078753`; V2 frontend and rules have since been deployed and verified through CI and emulator tests.
+- Production Realtime Database rules were updated for V2 membership and same-room rematches after emulator verification. Production two-browser smoke tests remain a release validation item.
 - The production `VITE_FIREBASE_DATABASE_URL` build guard prevents deploying a bare Firebase domain instead of the full database-instance URL.
-- V1.0.0 remains tagged as the baseline release. V1.2.3 is the current deployed release; V2 multi-member teams are implemented locally but have not been deployed.
-- Sprint 5 is partial: host refresh/reconnect is implemented; rematches and match history are not.
+- V1.0.0 remains tagged as the baseline release. The deployed app includes V2, but `package.json` still reports version 1.2.3 and should be reconciled before the next tagged release.
+- Sprint 5 is partial: same-room rematches and reload cleanup are implemented; broader abrupt-disconnect guarantees and match history remain open.
 - Sprint 6's V1 release checks are complete; extended operational hardening and post-launch monitoring remain ongoing responsibilities.
 - Version 1.1 adds same-device local play, an automated computer opponent, app sharing, and synchronized online timing choices (1 minute, 2 minutes, custom 1–180 minutes, or infinity). Updated Realtime Database rules were deployed after emulator validation.

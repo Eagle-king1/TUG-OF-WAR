@@ -8,14 +8,14 @@ async function enterGuestRoom(page, name) {
   await expect(page.locator('#room-actions')).toBeVisible({ timeout: 10_000 });
 }
 
-async function joinSelectedTeam(page, roomCode, team) {
-  await enterGuestRoom(page, `Player ${nameSequence++}`);
+async function joinAutomaticallyAssignedTeam(page, roomCode, expectedTeam) {
+  const playerName = `Player ${nameSequence++}`;
+  await enterGuestRoom(page, playerName);
   await page.locator('#room-code-input').fill(roomCode);
   await page.locator('#btn-join-room').click();
-  await expect(page.locator('#team-choice-panel')).toBeVisible();
-  await page.locator('#join-team-select').selectOption(team);
-  await page.locator('#btn-confirm-team').click();
   await expect(page.locator('#room-panel')).toBeVisible();
+  await expect(page.locator('#team-choice-panel')).toBeHidden();
+  await expect(page.locator('#room-roster .room-player').filter({ hasText: `${expectedTeam} · ${playerName}` })).toBeVisible();
 }
 
 async function answerCurrentQuestion(page, team) {
@@ -47,10 +47,14 @@ test('@online a multi-member room synchronizes player-owned answers and host set
   const guestContext = await browser.newContext();
   const teammateTwoContext = await browser.newContext();
   const teammateThreeContext = await browser.newContext();
+  const redTwoContext = await browser.newContext();
+  const redThreeContext = await browser.newContext();
   const visitorContext = await browser.newContext();
   const host = await hostContext.newPage();
   const guest = await guestContext.newPage();
   const teammateTwo = await teammateTwoContext.newPage();
+  const redTwo = await redTwoContext.newPage();
+  const redThree = await redThreeContext.newPage();
   const visitor = await visitorContext.newPage();
 
   try {
@@ -72,37 +76,65 @@ test('@online a multi-member room synchronizes player-owned answers and host set
     await host.locator('#online-custom-minutes').press('Tab');
     await expect(host.locator('#online-status')).toContainText('match time updated');
 
-    await joinSelectedTeam(teammateTwo, roomCode, 'blue');
+    await joinAutomaticallyAssignedTeam(guest, roomCode, 'Red');
+    await joinAutomaticallyAssignedTeam(teammateTwo, roomCode, 'Red');
     const teammateThree = await teammateThreeContext.newPage();
-    await joinSelectedTeam(teammateThree, roomCode, 'blue');
-    await joinSelectedTeam(guest, roomCode, 'red');
+    await joinAutomaticallyAssignedTeam(teammateThree, roomCode, 'Blue');
     await expect(guest.locator('#online-duration')).toHaveValue('custom');
     await expect(guest.locator('#online-custom-minutes')).toHaveValue('3');
     await expect(host.locator('#room-roster .room-player')).toHaveCount(4);
     await expect(guest.locator('#room-roster .room-player')).toHaveCount(4);
     await expect(host.locator('#room-capacity-total')).toHaveText('4/6 players · 2 spots open');
-    await expect(host.locator('#room-capacity-teams')).toHaveText('Blue 3/3 · Red 1/3');
+    await expect(host.locator('#room-capacity-teams')).toHaveText('Blue 2/3 · Red 2/3');
     await expect(guest.locator('#room-capacity-total')).toHaveText('4/6 players · 2 spots open');
-    await expect(host.locator('#online-roster-1 .online-team-member')).toHaveCount(3);
+    await expect(host.locator('#online-roster-1 .online-team-member')).toHaveCount(2);
     await expect(guest.locator('#btn-change-team')).toBeVisible();
+
+    await guest.locator('#btn-change-team').click();
+    await expect(guest.locator('#team-choice-panel')).toBeVisible();
+    await expect(guest.locator('#join-team-select option[value="blue"]')).toBeEnabled();
+    await expect(guest.locator('#join-team-select option[value="red"]')).toBeEnabled();
+    await guest.locator('#join-team-select').selectOption('blue');
+    await guest.locator('#btn-confirm-team').click();
+    await expect(host.locator('#room-capacity-teams')).toHaveText('Blue 3/3 · Red 1/3');
+
+    await guest.locator('#btn-change-team').click();
+    await expect(guest.locator('#team-choice-panel')).toBeVisible();
+    await guest.locator('#join-team-select').selectOption('red');
+    await guest.locator('#btn-confirm-team').click();
+    await expect(host.locator('#room-capacity-teams')).toHaveText('Blue 2/3 · Red 2/3');
+
+    const racingPlayers = [
+      { page: redTwo, name: `Player ${nameSequence++}` },
+      { page: redThree, name: `Player ${nameSequence++}` }
+    ];
+    await Promise.all(racingPlayers.map(async ({ page, name }) => {
+      await enterGuestRoom(page, name);
+      await page.locator('#room-code-input').fill(roomCode);
+    }));
+    await Promise.all(racingPlayers.map(({ page }) => page.locator('#btn-join-room').click()));
+    await Promise.all(racingPlayers.map(({ page }) => expect(page.locator('#room-panel')).toBeVisible()));
+    const assignedTeams = await Promise.all(racingPlayers.map(async ({ name }) => {
+      const row = host.locator('#room-roster .room-player').filter({ hasText: name });
+      await expect(row).toBeVisible();
+      return (await row.innerText()).split(' · ')[0];
+    }));
+    expect(assignedTeams.sort()).toEqual(['Blue', 'Red']);
+    await expect(host.locator('#room-roster .room-player')).toHaveCount(6);
+    await expect(host.locator('#room-capacity-total')).toHaveText('Room full · 6/6 players');
+    await expect(host.locator('#room-capacity-teams')).toHaveText('Blue 3/3 · Red 3/3');
 
     await enterGuestRoom(visitor, `Visitor ${nameSequence++}`);
     await visitor.locator('#room-code-input').fill(roomCode);
     await visitor.locator('#btn-join-room').click();
-    await expect(visitor.locator('#team-choice-panel')).toBeVisible();
-    await expect(visitor.locator('#join-team-select option[value="blue"]')).toBeDisabled();
-    await expect(visitor.locator('#join-team-select option[value="red"]')).toBeEnabled();
-
-    await guest.locator('#btn-change-team').click();
-    await expect(guest.locator('#team-choice-panel')).toBeVisible();
-    await expect(guest.locator('#join-team-select option[value="blue"]')).toBeDisabled();
-    await expect(guest.locator('#join-team-select option[value="red"]')).toBeEnabled();
-    await guest.locator('#btn-confirm-team').click();
-    await expect(host.locator('#room-roster .room-player')).toHaveCount(4);
+    await expect(visitor.locator('#team-choice-panel')).toBeHidden();
+    await expect(visitor.locator('#online-status')).toContainText('Both teams are full');
 
     await host.locator('#btn-ready').click();
     await guest.locator('#btn-ready').click();
     await teammateTwo.locator('#btn-ready').click();
+    await redTwo.locator('#btn-ready').click();
+    await redThree.locator('#btn-ready').click();
     await expect(host.locator('#btn-start-online')).toBeDisabled();
     await teammateThree.locator('#btn-ready').click();
     await expect(host.locator('#btn-start-online')).toBeEnabled();
@@ -123,43 +155,33 @@ test('@online a multi-member room synchronizes player-owned answers and host set
     await expect(host.locator('.keypad[data-team="2"]')).toBeHidden();
     await expect(guest.locator('.keypad[data-team="1"]')).toBeHidden();
     await expect(guest.locator('.keypad[data-team="2"]')).toBeVisible();
-    await expect(teammateTwo.locator('.keypad[data-team="1"]')).toBeVisible();
-    await expect(teammateTwo.locator('.keypad[data-team="2"]')).toBeHidden();
+    await expect(teammateTwo.locator('.keypad[data-team="1"]')).toBeHidden();
+    await expect(teammateTwo.locator('.keypad[data-team="2"]')).toBeVisible();
     await expect(teammateThree.locator('.keypad[data-team="1"]')).toBeVisible();
     await expect(guest.locator('#btn-settings')).toBeDisabled();
 
-    await answerCurrentQuestion(teammateTwo, 1);
-    await expect(host.locator('#score-1')).toHaveText('10', { timeout: 5000 });
-    await expect(guest.locator('#score-1')).toHaveText('10', { timeout: 5000 });
-    await answerCurrentQuestion(teammateThree, 1);
-    await expect(host.locator('#score-1')).toHaveText('20', { timeout: 5000 });
-    await expect(guest.locator('#score-1')).toHaveText('20', { timeout: 5000 });
-
-    await answerCurrentQuestion(guest, 2);
+    await answerCurrentQuestion(teammateTwo, 2);
     await expect(host.locator('#score-2')).toHaveText('10', { timeout: 5000 });
     await expect(guest.locator('#score-2')).toHaveText('10', { timeout: 5000 });
+    await answerCurrentQuestion(teammateThree, 1);
+    await expect(host.locator('#score-1')).toHaveText('10', { timeout: 5000 });
+    await expect(guest.locator('#score-1')).toHaveText('10', { timeout: 5000 });
+
+    await answerCurrentQuestion(guest, 2);
+    await expect(host.locator('#score-2')).toHaveText('20', { timeout: 5000 });
+    await expect(guest.locator('#score-2')).toHaveText('20', { timeout: 5000 });
     await answerCurrentQuestion(host, 1);
-    await expect(host.locator('#score-1')).toHaveText('30', { timeout: 5000 });
+    await expect(host.locator('#score-1')).toHaveText('20', { timeout: 5000 });
 
     await host.locator('#btn-settings').click();
     await host.locator('#time-chips [data-time="120"]').click();
     await host.locator('#btn-apply-live-timer').click();
     await expect(host.locator('#timer-text')).toHaveText('02:00');
     await expect(guest.locator('#timer-text')).toHaveText('02:00', { timeout: 5000 });
-    await expect(host.locator('#score-1')).toHaveText('30');
-    await expect(host.locator('#score-2')).toHaveText('10');
-    await expect(guest.locator('#score-1')).toHaveText('30');
-    await expect(guest.locator('#score-2')).toHaveText('10');
-
-    await host.reload();
-    await expect(host.locator('#online-status')).not.toHaveText('', { timeout: 10_000 });
-    await expect(host.locator('#home-modal')).toHaveClass(/hidden/, { timeout: 10_000 });
-    await expect(host.locator('#timer-text')).toHaveText('02:00');
-    await expect(host.locator('#score-1')).toHaveText('30');
-    await expect(host.locator('#score-2')).toHaveText('10');
-    await answerCurrentQuestion(host, 1);
-    await expect(host.locator('#score-1')).toHaveText('40', { timeout: 5000 });
-    await expect(guest.locator('#score-1')).toHaveText('40', { timeout: 5000 });
+    await expect(host.locator('#score-1')).toHaveText('20');
+    await expect(host.locator('#score-2')).toHaveText('20');
+    await expect(guest.locator('#score-1')).toHaveText('20');
+    await expect(guest.locator('#score-2')).toHaveText('20');
 
     for (let attempt = 0; attempt < 8; attempt++) {
       if (!(await host.locator('#win-modal').evaluate(element => element.classList.contains('hidden')))) break;
@@ -207,13 +229,76 @@ test('@online a multi-member room synchronizes player-owned answers and host set
     await guest.locator('#btn-leave-room').click();
     await expect(guest.locator('#room-panel')).toBeHidden();
     await expect(guest.locator('#online-status')).toContainText('left the room');
-    await expect(host.locator('#room-capacity-total')).toHaveText('3/6 players · 3 spots open');
-    await expect(host.locator('#btn-start-online')).toBeDisabled();
+    await expect(host.locator('#room-panel')).toBeVisible();
+    await expect(host.locator('#room-roster .room-player')).toHaveCount(5);
+    await expect(host.locator('#room-capacity-total')).toHaveText('5/6 players · 1 spot open');
   } finally {
     await hostContext.close();
     await guestContext.close();
     await teammateTwoContext.close();
     await teammateThreeContext.close();
+    await redTwoContext.close();
+    await redThreeContext.close();
     await visitorContext.close();
+  }
+});
+
+test('@online a guest reload leaves the room and clears the saved room session', async ({ browser }) => {
+  test.skip(process.env.FIREBASE_EMULATOR_TEST !== 'true', 'Run with npm run test:online to use Firebase emulators.');
+  test.setTimeout(45_000);
+
+  const hostContext = await browser.newContext();
+  const guestContext = await browser.newContext();
+  const host = await hostContext.newPage();
+  const guest = await guestContext.newPage();
+  try {
+    await enterGuestRoom(host, 'Reload Host');
+    await host.locator('#btn-create-room').click();
+    await expect(host.locator('#room-panel')).toBeVisible();
+    const roomCode = await host.locator('#room-code-display').innerText();
+    await joinAutomaticallyAssignedTeam(guest, roomCode, 'Red');
+    await expect(host.locator('#room-roster .room-player')).toHaveCount(2);
+
+    await guest.reload();
+    await expect(guest.locator('#room-panel')).toBeHidden();
+    await expect(guest.locator('#room-actions')).toBeVisible({ timeout: 10_000 });
+    await expect(host.locator('#room-roster .room-player')).toHaveCount(1, { timeout: 10_000 });
+    await expect(host.locator('#room-capacity-teams')).toHaveText('Blue 1/3 · Red 0/3');
+    expect(await guest.evaluate(() => localStorage.getItem('tug-of-war-room'))).toBeNull();
+  } finally {
+    await hostContext.close();
+    await guestContext.close();
+  }
+});
+
+test('@online a host reload closes the active room for all players', async ({ browser }) => {
+  test.skip(process.env.FIREBASE_EMULATOR_TEST !== 'true', 'Run with npm run test:online to use Firebase emulators.');
+  test.setTimeout(45_000);
+
+  const hostContext = await browser.newContext();
+  const guestContext = await browser.newContext();
+  const host = await hostContext.newPage();
+  const guest = await guestContext.newPage();
+  try {
+    await enterGuestRoom(host, 'Reload Host');
+    await host.locator('#btn-create-room').click();
+    await expect(host.locator('#room-panel')).toBeVisible();
+    const roomCode = await host.locator('#room-code-display').innerText();
+    await joinAutomaticallyAssignedTeam(guest, roomCode, 'Red');
+    await host.locator('#btn-ready').click();
+    await guest.locator('#btn-ready').click();
+    await expect(host.locator('#btn-start-online')).toBeEnabled();
+    await host.locator('#btn-start-online').click();
+    await expect(host.locator('#timer-text')).toBeVisible();
+
+    await host.reload();
+    await expect(host.locator('#room-panel')).toBeHidden();
+    await expect(host.locator('#room-actions')).toBeVisible({ timeout: 10_000 });
+    await expect(guest.locator('#room-panel')).toBeHidden({ timeout: 15_000 });
+    await expect(guest.locator('#online-status')).toContainText('closed or expired');
+    expect(await host.evaluate(() => localStorage.getItem('tug-of-war-room'))).toBeNull();
+  } finally {
+    await hostContext.close();
+    await guestContext.close();
   }
 });

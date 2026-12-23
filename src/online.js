@@ -10,6 +10,7 @@ import {
   get,
   getDatabase,
   onChildAdded,
+  onDisconnect,
   onValue,
   push,
   ref,
@@ -52,19 +53,15 @@ function showStatus(message, kind = '') {
   onlineStatus.dataset.kind = kind;
 }
 
-function readSavedRoom() {
-  const value = localStorage.getItem(savedRoomKey);
-  if (!value) return null;
+function clearSavedRoomSession() {
   try {
-    const savedRoom = JSON.parse(value);
-    return roomCodePattern.test(savedRoom.code)
-      && (['blue', 'red'].includes(savedRoom.seat) || teamKeys.includes(savedRoom.team))
-      ? savedRoom
-      : null;
-  } catch {
-    return null;
+    localStorage.removeItem(savedRoomKey);
+  } catch (error) {
+    showStatus('Could not clear the saved room session from browser storage.', 'error');
   }
 }
+
+clearSavedRoomSession();
 
 function showHome() {
   homeModal.classList.remove('hidden');
@@ -81,11 +78,33 @@ function showRoomActions(visible) {
 
 function friendlyError(error, fallback) {
   const code = error?.code ?? '';
+  if (code === 'room-creation-denied') {
+    return 'Firebase denied room creation. Check the room rules and guest sign-in, then try again.';
+  }
+  if (code === 'team-full') return 'That team filled up just now. Try joining again to get an open team.';
+  if (code === 'room-full') return 'Both teams are full. This room cannot accept more players.';
   if (code.includes('permission-denied') || code.includes('PERMISSION_DENIED')) {
     return 'That room is full, expired, or the action is no longer allowed.';
   }
   if (code.includes('network')) return 'Network connection failed. Check your connection and try again.';
   return fallback;
+}
+
+function countTeamSeats(availability, team) {
+  return [1, 2, 3].filter(slot => availability[team]?.[slot] === true).length;
+}
+
+function chooseDefaultTeam(availability) {
+  const openTeams = teamKeys.filter(team => countTeamSeats(availability, team) < teamCapacity);
+  if (!openTeams.length) {
+    const error = new Error('Both teams are full.');
+    error.code = 'room-full';
+    throw error;
+  }
+  return openTeams.sort((first, second) =>
+    countTeamSeats(availability, first) - countTeamSeats(availability, second)
+    || (first === 'red' ? -1 : 1)
+  )[0];
 }
 
 function makeRoomCode() {
@@ -112,14 +131,46 @@ function stopRoomListeners() {
   hostActionUnsubscribers.clear();
 }
 
+async function cancelDisconnectCleanup(cleanups = []) {
+  await Promise.all(cleanups.map(cleanup => cleanup.cancel()));
+}
+
+async function scheduleDisconnectCleanup({ code, isHost, schemaVersion, seat }) {
+  const cleanupRefs = isHost
+    ? [ref(database, `hostStates/${code}`), ref(database, `rooms/${code}`)]
+    : [
+        ...(schemaVersion >= 2 ? [ref(database, `rooms/${code}/availability/${seat}`)] : []),
+        ref(database, `${membersPath(code, schemaVersion)}/${seat}`)
+      ];
+  const cleanups = cleanupRefs.map(cleanupRef => onDisconnect(cleanupRef));
+  const scheduled = [];
+  try {
+    for (const [index, cleanup] of cleanups.entries()) {
+      try {
+        await cleanup.remove();
+      } catch (error) {
+        throw Object.assign(new Error(`disconnect cleanup ${index} failed: ${error.message}`), {
+          code: error.code
+        });
+      }
+      scheduled.push(cleanup);
+    }
+    return cleanups;
+  } catch (error) {
+    await cancelDisconnectCleanup(scheduled);
+    throw error;
+  }
+}
+
 function clearRoom() {
-  const closedCode = room?.code;
+  const activeRoom = room;
   stopRoomListeners();
   room = null;
-  if (closedCode) {
-    const savedRoom = readSavedRoom();
-    if (savedRoom?.code === closedCode) localStorage.removeItem(savedRoomKey);
+  if (activeRoom?.disconnectCleanups?.length) {
+    void cancelDisconnectCleanup(activeRoom.disconnectCleanups)
+      .catch(error => showStatus(friendlyError(error, 'Could not cancel room disconnect cleanup.'), 'error'));
   }
+  clearSavedRoomSession();
   $('room-panel').hidden = true;
   $('room-actions').hidden = !currentUser || !currentName;
   $('btn-lobby').hidden = true;
@@ -295,7 +346,6 @@ function listenToRoom() {
     }
     room.meta = snapshot.val();
     renderRoster();
-    void restoreHostMatchIfNeeded();
   }, error => showStatus(friendlyError(error, 'Could not read the room state.'), 'error')));
 
   roomUnsubscribers.push(onValue(playersRef, snapshot => {
@@ -330,28 +380,13 @@ function listenToRoom() {
   }, error => showStatus(friendlyError(error, 'Could not synchronize the match.'), 'error')));
 }
 
-async function restoreHostMatchIfNeeded() {
-  if (!room?.isHost || room.startedLocally || room.restoreStarted || room.meta?.status === 'lobby') return;
-  room.restoreStarted = true;
-  try {
-    const snapshot = await get(ref(database, `hostStates/${room.code}`));
-    if (!snapshot.exists()) {
-      showStatus('The host match state could not be restored. Leave this room and create a new one.', 'error');
-      return;
-    }
-    window.TugOfWar.restoreOnlineHostSnapshot(snapshot.val());
-  } catch (error) {
-    showStatus(friendlyError(error, 'Could not restore the host match state.'), 'error');
-  }
-}
-
 async function persistMatch(snapshot, privateSnapshot) {
   if (!room?.isHost) return;
   try {
-    await Promise.all([
-      set(ref(database, roomPath('match')), snapshot),
-      set(ref(database, `hostStates/${room.code}`), privateSnapshot)
-    ]);
+    await update(ref(database), {
+      [roomPath('match')]: snapshot,
+      [`hostStates/${room.code}`]: privateSnapshot
+    });
   } catch (error) {
     showStatus(friendlyError(error, 'Could not publish the match state.'), 'error');
   }
@@ -375,7 +410,7 @@ async function sendAnswer({ answer, questionId }) {
   }
 }
 
-async function joinRoomSession(code, isHost, isRestore = false, chosenTeam = null) {
+async function joinRoomSession(code, isHost, chosenTeam = null) {
   if (joiningRoom) return;
   joiningRoom = true;
   try {
@@ -384,33 +419,27 @@ async function joinRoomSession(code, isHost, isRestore = false, chosenTeam = nul
     const meta = metaSnapshot.val();
     const schemaVersion = meta.schemaVersion ?? 1;
     if (meta.expiresAt <= Date.now()) throw new Error('This room has expired.');
-    if (meta.status !== 'lobby' && !isHost && !isRestore) throw new Error('This match has already started.');
+    if (meta.status !== 'lobby' && !isHost) throw new Error('This match has already started.');
 
     let teamKey;
     let slot;
     let playerRef;
     let seat;
     if (schemaVersion >= 2) {
-      const currentPlayersSnapshot = isRestore
-        ? await get(ref(database, membersPath(code, schemaVersion)))
-        : null;
-      const currentPlayers = normalizePlayers(currentPlayersSnapshot?.val() ?? {}, schemaVersion);
-      const existingPlayer = currentPlayers[currentUser.uid];
-      if (existingPlayer) {
-        teamKey = existingPlayer.teamKey;
-        slot = existingPlayer.slot;
-      } else {
-        if (meta.status !== 'lobby') throw new Error('This match has already started.');
-        teamKey = isHost ? 'blue' : chosenTeam;
-        if (!teamKeys.includes(teamKey)) throw new Error('Choose a team before joining.');
-        const availabilitySnapshot = await get(ref(database, `rooms/${code}/availability/${teamKey}`));
-        const occupied = availabilitySnapshot.val() ?? {};
-        slot = [1, 2, 3].find(candidate => occupied[candidate] !== true);
-        if (!slot) throw new Error('That team is full. Choose a team with an open place.');
+      if (meta.status !== 'lobby') throw new Error('This match has already started.');
+      teamKey = isHost ? 'blue' : chosenTeam;
+      if (!teamKeys.includes(teamKey)) throw new Error('Choose a team before joining.');
+      const availabilitySnapshot = await get(ref(database, `rooms/${code}/availability/${teamKey}`));
+      const occupied = availabilitySnapshot.val() ?? {};
+      slot = [1, 2, 3].find(candidate => occupied[candidate] !== true);
+      if (!slot) {
+        const error = new Error('That team is full.');
+        error.code = 'team-full';
+        throw error;
       }
       seat = `${teamKey}/${slot}`;
       playerRef = ref(database, `${membersPath(code, schemaVersion)}/${seat}`);
-      if (!existingPlayer) {
+      try {
         await set(playerRef, {
           uid: currentUser.uid,
           displayName: currentName,
@@ -418,14 +447,20 @@ async function joinRoomSession(code, isHost, isRestore = false, chosenTeam = nul
           ready: false,
           joinedAt: Date.now()
         });
-        try {
-          await set(ref(database, `rooms/${code}/availability/${seat}`), true);
-        } catch (error) {
-          await remove(playerRef);
-          throw error;
+      } catch (error) {
+        const claimedSlot = await get(ref(database, `rooms/${code}/availability/${seat}`)).catch(() => null);
+        if (claimedSlot?.val() === true) {
+          const fullError = new Error('That team is full.');
+          fullError.code = 'team-full';
+          throw fullError;
         }
-      } else if (meta.status === 'lobby') {
-        await update(playerRef, { displayName: currentName, ready: existingPlayer.ready ?? false });
+        throw error;
+      }
+      try {
+        await set(ref(database, `rooms/${code}/availability/${seat}`), true);
+      } catch (error) {
+        await remove(playerRef);
+        throw error;
       }
     } else {
       seat = isHost ? 'blue' : 'red';
@@ -456,6 +491,27 @@ async function joinRoomSession(code, isHost, isRestore = false, chosenTeam = nul
       if (!currentPlayerSnapshot.exists()) throw new Error('This match has already started.');
     }
 
+    let disconnectCleanups;
+    try {
+      disconnectCleanups = await scheduleDisconnectCleanup({
+        code,
+        isHost: isRoomHost,
+        schemaVersion,
+        seat
+      });
+    } catch (error) {
+      if (isRoomHost) {
+        await remove(ref(database, `hostStates/${code}`));
+        await remove(ref(database, `rooms/${code}`));
+      } else {
+        if (schemaVersion >= 2 && meta.status === 'lobby') {
+          await remove(ref(database, `rooms/${code}/availability/${seat}`));
+        }
+        await remove(playerRef);
+      }
+      throw error;
+    }
+
     stopRoomListeners();
     room = {
       code,
@@ -467,10 +523,9 @@ async function joinRoomSession(code, isHost, isRestore = false, chosenTeam = nul
       teamKey,
       slot,
       seat,
-      startedLocally: false,
-      restoreStarted: false
+      disconnectCleanups,
+      startedLocally: false
     };
-    localStorage.setItem(savedRoomKey, JSON.stringify({ code, seat, team: teamKey, slot }));
     $('room-code-display').textContent = code;
     $('room-code-input').value = code;
     $('team-choice-panel').hidden = true;
@@ -491,7 +546,10 @@ async function joinRoomSession(code, isHost, isRestore = false, chosenTeam = nul
       onDurationChange: setRoomDuration
     });
     listenToRoom();
-    showStatus(isRestore ? 'Previous room restored.' : room.isHost ? 'Room created. Share the code with up to five players.' : 'You joined the room.', 'success');
+    const successMessage = room.isHost
+      ? 'Room created. Share the code with up to five players.'
+      : 'You joined the room.';
+    showStatus(successMessage, 'success');
     history.replaceState(null, '', `${window.location.pathname}${window.location.hash}`);
   } finally {
     joiningRoom = false;
@@ -516,16 +574,22 @@ async function createRoom() {
         duration: 60
       });
     } catch (error) {
-      if (error?.code === 'PERMISSION_DENIED' || error?.code === 'permission-denied') continue;
+      if (error?.code === 'PERMISSION_DENIED' || error?.code === 'permission-denied') {
+        const existingRoom = await get(ref(database, `rooms/${code}/meta`));
+        if (existingRoom.exists()) continue;
+        throw Object.assign(new Error('Room creation was rejected by Firebase rules.'), {
+          code: 'room-creation-denied'
+        });
+      }
       throw error;
     }
-    await joinRoomSession(code, true, false, 'blue');
+    await joinRoomSession(code, true, 'blue');
     return;
   }
   throw new Error('Could not reserve a unique four-digit room code. Please try again.');
 }
 
-async function joinRoom(teamChoice = null, autoSelect = false) {
+async function joinRoom(teamChoice = null, autoAssign = true) {
   if (!currentUser || !currentName) {
     showStatus('Continue as a guest before joining a room.', 'error');
     return;
@@ -536,7 +600,7 @@ async function joinRoom(teamChoice = null, autoSelect = false) {
     return;
   }
   if (teamChoice) {
-    await joinRoomSession(code, false, false, teamChoice);
+    await joinRoomSession(code, false, teamChoice);
     return;
   }
   const metaSnapshot = await get(ref(database, `rooms/${code}/meta`));
@@ -547,22 +611,31 @@ async function joinRoom(teamChoice = null, autoSelect = false) {
     return;
   }
   if (meta.status !== 'lobby') throw new Error('This match has already started.');
-  const availabilitySnapshot = await get(ref(database, `rooms/${code}/availability`));
-  const availability = availabilitySnapshot.val() ?? {};
-  const openTeams = teamKeys.filter(team => [1, 2, 3].some(slot => availability[team]?.[slot] !== true));
-  if (!openTeams.length) throw new Error('Both teams are full. This room cannot accept more players.');
+  const getAvailability = async () => {
+    const snapshot = await get(ref(database, `rooms/${code}/availability`));
+    return snapshot.val() ?? {};
+  };
+  let availability = await getAvailability();
+  const defaultTeam = chooseDefaultTeam(availability);
+  if (autoAssign) {
+    try {
+      await joinRoomSession(code, false, defaultTeam);
+    } catch (error) {
+      if (error?.code !== 'team-full') throw error;
+      availability = await getAvailability();
+      const retryTeam = chooseDefaultTeam(availability);
+      await joinRoomSession(code, false, retryTeam);
+    }
+    return;
+  }
   const select = $('join-team-select');
   [...select.options].forEach(option => {
     const team = option.value;
-    const count = [1, 2, 3].filter(slot => availability[team]?.[slot] === true).length;
+    const count = countTeamSeats(availability, team);
     option.disabled = count >= teamCapacity;
     option.textContent = `${team === 'blue' ? 'Blue' : 'Red'} · ${count}/${teamCapacity}`;
   });
-  select.value = openTeams.includes('blue') ? 'blue' : 'red';
-  if (autoSelect) {
-    await joinRoomSession(code, false, false, select.value);
-    return;
-  }
+  select.value = defaultTeam;
   $('team-choice-panel').hidden = false;
   $('btn-join-room').textContent = 'Check another code';
   showStatus('Choose a team with an open place.', 'success');
@@ -676,6 +749,8 @@ async function leaveRoom() {
   const activeRoom = room;
   const roomRef = ref(database, `rooms/${activeRoom.code}`);
   try {
+    await cancelDisconnectCleanup(activeRoom.disconnectCleanups);
+    activeRoom.disconnectCleanups = [];
     if (activeRoom.isHost) {
       if (activeRoom.meta.status === 'playing') {
         await update(ref(database, `rooms/${activeRoom.code}/meta`), { status: 'finished' });
@@ -699,13 +774,15 @@ async function changeTeam() {
   if (!room || room.schemaVersion < 2 || room.isHost || room.meta.status !== 'lobby') return;
   const activeRoom = room;
   try {
+    await cancelDisconnectCleanup(activeRoom.disconnectCleanups);
+    activeRoom.disconnectCleanups = [];
     await remove(ref(database, `rooms/${activeRoom.code}/availability/${activeRoom.seat}`));
     await remove(ref(database, `${membersPath(activeRoom.code, activeRoom.schemaVersion)}/${activeRoom.seat}`));
     const code = activeRoom.code;
     clearRoom();
     $('room-code-input').value = code;
     showStatus('Choose another team with an open place.');
-    await joinRoom();
+    await joinRoom(null, false);
   } catch (error) {
     showStatus(friendlyError(error, 'Could not change teams.'), 'error');
   }
@@ -763,18 +840,6 @@ async function joinInviteIfPresent() {
   pendingInviteCode = null;
   $('room-code-input').value = code;
   await joinRoom(null, true);
-}
-
-async function restoreSavedRoomIfPresent() {
-  if (room || pendingInviteCode) return;
-  const savedRoom = readSavedRoom();
-  if (!savedRoom) return;
-  showStatus('Restoring your previous room.');
-  try {
-    await joinRoomSession(savedRoom.code, savedRoom.seat === 'blue', true);
-  } catch (error) {
-    showStatus(friendlyError(error, 'Could not restore your previous room.'), 'error');
-  }
 }
 
 async function copyInviteLink() {
@@ -859,7 +924,6 @@ if (!config) {
         showRoomActions(true);
         showStatus(`Welcome back, ${currentName}.`, 'success');
         await joinInviteIfPresent();
-        await restoreSavedRoomIfPresent();
       } else {
         $('display-name').value ||= makeDefaultDisplayName();
         $('btn-guest-account').textContent = 'Continue as guest';
